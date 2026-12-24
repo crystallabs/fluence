@@ -4,7 +4,8 @@ PROGRAM_SYSTEM=$(INSTALL_DIR)/fluence
 
 OUT_DIR=$(shell pwd)/bin
 PROGRAM=$(OUT_DIR)/fluence
-PROGRAM_SOURCES=$(shell find src/ -type f -name '*.cr')
+# The templates and shard.yml (the version) are compiled in as well.
+PROGRAM_SOURCES=$(shell find src/ config/ -type f) shard.yml
 
 all: build
 
