@@ -51,7 +51,13 @@ Fluence.editor.init = function(open_in_edit) {
 		Fluence.editor.startEditing();
 	else
 		Fluence.editor.togglePreview();
-	document.getElementById("edit-page").classList.remove("invisible");
+	var form = document.getElementById("edit-page");
+	// The save may fail (the session has expired, the server is down), so the
+	// draft stays, up to date, until the page opens with the same content.
+	form.addEventListener("submit", function() {
+		if (editor.options.autosave.enabled) editor.autosave();
+	});
+	form.classList.remove("invisible");
 }
 
 // Entering edit mode: applies the user's preferred layout (side-by-side
@@ -169,8 +175,10 @@ Fluence.mde_options = function(can_edit) {
 		// Unsaved edits are kept as a draft in the browser's localStorage,
 		// keyed by page path, and restored on the next visit (see
 		// Fluence.editor.init); saving the page discards the draft. The
-		// delay is the user's setting; 0 turns drafts off.
-		autosave: { enabled: delay > 0, delay: delay * 1000, uniqueId: location.pathname },
+		// delay is the user's setting; 0 turns drafts off. "binded" keeps
+		// EasyMDE from removing the draft when the form is submitted, before
+		// it is known whether the page was saved.
+		autosave: { enabled: delay > 0, delay: delay * 1000, uniqueId: location.pathname, binded: true },
 		// Side-by-side and fullscreen are independent choices here.
 		sideBySideFullscreen: false,
 		// Do not use placeholder because it only shows in Edit mode,
