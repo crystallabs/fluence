@@ -86,10 +86,11 @@ class Fluence::Page < Fluence::File
       nil
     end
     content = @content || ""
-    @toc = Page::TableOfContent.toc content
+    document = Fluence::Markdown.parse content
+    @toc = Page::TableOfContent.toc document
     @title = Page::TableOfContent.title(@toc) || ::File.basename(@name)
     @slug = Page.title_to_slug @title
-    @intlinks = Page::InternalLinks.links_in_content content, @name
+    @intlinks = Page::InternalLinks.links_in_content content, @name, document
     self
   end
 
@@ -103,19 +104,14 @@ class Fluence::Page < Fluence::File
 
   # Raises `Error403` if the page is about to get a reserved name. One that
   # has it already (from a `git push`) can still be changed.
-  private def check_reserved!(page : Fluence::File)
-    if RESERVED_NAMES.includes?(page.name) && !page.exists?
-      raise Error403.new "The name '#{page.name}' is reserved"
+  def check_reserved!
+    if RESERVED_NAMES.includes?(name) && !exists?
+      raise Error403.new "The name '#{name}' is reserved"
     end
   end
 
   def write(user : Fluence::User, body, summary : String? = nil, details : String? = nil)
-    check_reserved! self
-    super
-  end
-
-  def check_destination!(new_page : Fluence::File, overwrite : Bool)
-    check_reserved! new_page
+    check_reserved!
     super
   end
 
@@ -147,87 +143,15 @@ class Fluence::Page < Fluence::File
     self
   end
 
-  # Renames the page without modifying the current Page object. The
-  # page's attachments move with it, in the same commit.
-  # Returns the new Page object.
-  def rename(user : Fluence::User, new_name, overwrite = false)
-    new_page = Page.new(new_name)
-    old_prefix = "media/#{@name}/"
-    moves = attachment_paths.map { |path| {path, "media/#{new_page.name}/#{path.lchop old_prefix}"} }
-    rename_to new_page, user, overwrite, moves
-  end
-
-  # Renames the page (with its attachments), updates self, and returns
-  # self. In the page itself, links to the moved attachments, to itself, and
-  # relative ones are rewritten to keep working; with *intlinks*, links
-  # pointing at the old page name (and at its attachments) are rewritten in
-  # all other pages too. When the rename is part of that of a whole subtree,
-  # *subtree* holds the old and new name of its top page.
-  def rename!(user : Fluence::User, new_name, overwrite = false, intlinks = false, subtree : {String, String}? = nil)
-    old_name = @name
-    # Attachments of subpages do not move, so links to them stay as well.
-    keep = subpage_names.map { |name| media_url_for name }
-    new_page = rename user, new_name, overwrite
+  # Renames the page together with its attachments, updates self, and
+  # returns self; see `Renaming`, which also renames subpages.
+  def rename!(user : Fluence::User, new_name : String, overwrite = false, intlinks = false)
+    renaming = Renaming.new self, new_name
+    renaming.run! user, overwrite, intlinks
+    new_page = Page.new renaming.pages[@name]
     @path = new_page.path
     @name = new_page.name
     @url = new_page.url
-
-    rewrite_own_links user, old_name, keep, subtree || {old_name, @name}, !subtree.nil?
-    update_links user, old_name, keep if intlinks
     process!
-
-    self
-  end
-
-  # URL under which the attachments of the page named *name* live.
-  private def media_url_for(name : String) : String
-    "#{Fluence::OPTIONS.media_prefix}/#{name}"
-  end
-
-  # Rewrites this page's own links after its rename from *old_name*: those
-  # to its attachments, except under the *keep* URL prefixes (attachments
-  # of subpages), and those to pages, of which *moved* (or, if *below*,
-  # everything under it too) has a new name. No-op when nothing changes.
-  private def rewrite_own_links(user : Fluence::User, old_name : String, keep : Array(String),
-                                moved : {String, String}, below : Bool)
-    content = read rescue return
-    updated = Page::InternalLinks.rewrite_prefix content, media_url_for(old_name), media_url_for(@name), except: keep
-    updated = Page::InternalLinks.rewrite_moved updated, old_name, @name do |name|
-      if name == moved[0] || (below && name.starts_with?("#{moved[0]}/"))
-        moved[1] + name.lchop(moved[0])
-      else
-        name
-      end
-    end
-    return if updated == content
-    write user, updated, nil, "Rewrite the page's own links after renaming page #{old_name} -> #{@name}"
-  end
-
-  private def pages_with_content(pages : Array(Page)) : Array({Page, String})
-    contents = storage.read_files pages.map(&.path)
-    pages.compact_map { |page| contents[page.path]?.try { |content| {page, content.scrub} } }
-  end
-
-  # Whether the last `#rename!` left links to the old name in pages the user
-  # may not write to.
-  getter? links_left = false
-
-  # Rewrites markdown links resolving to *old_name*, and links to its
-  # attachments (but not those under *keep*), in all other pages the user
-  # may write to, to point at this page's current name.
-  private def update_links(user : Fluence::User, old_name : String, keep : Array(String))
-    pages = Fluence::PAGES.names.reject(@name).map { |name| Fluence::Page.new name }
-    # In batches, so as not to hold the whole wiki in memory.
-    pages.each_slice(100).flat_map { |slice| pages_with_content slice }.each do |page, content|
-      name = page.name
-      updated = Page::InternalLinks.rewrite_links content, name, old_name, @url
-      updated = Page::InternalLinks.rewrite_prefix updated, media_url_for(old_name), media_url_for(@name), except: keep
-      next if updated == content
-      unless Fluence::ACL.permitted? user, page.url, Acl::Perm::Write
-        @links_left = true
-        next
-      end
-      page.write user, updated, nil, "Update links after renaming page #{old_name} -> #{@name}"
-    end
   end
 end

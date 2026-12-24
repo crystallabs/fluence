@@ -110,6 +110,28 @@ module Fluence
       end
     end
 
+    def update(paths : Array(String), user : Fluence::User, message : String, &block : String, String -> String)
+      @lock.synchronize do
+        # path => content before and after
+        changes = {} of String => {String, String}
+        paths.each do |path|
+          next unless exists? path
+          content = ::File.read abs(path)
+          updated = block.call path, content
+          changes[path] = {content, updated} if updated != content
+        end
+        next if changes.empty?
+        begin
+          changes.each { |path, (_, updated)| ::File.write abs(path), updated }
+          commit changes.keys, user, message
+        rescue err
+          changes.each { |path, (content, _)| ::File.write abs(path), content }
+          unstage changes.keys
+          raise err.is_a?(::File::Error) ? Error.new("Cannot write files: #{reason err}") : err
+        end
+      end
+    end
+
     # Takes the files at *paths* out of the way for the duration of the
     # block, which gets their temporary places, and then deletes what is
     # left there. If the block raises, everything is put back, so that a

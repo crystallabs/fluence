@@ -645,6 +645,18 @@ describe Fluence::Storage do
     end
   end
 
+  it "updates files in one commit, if there is anything to update" do
+    with_each_storage do |storage, _|
+      3.times { |i| storage.write "pages/#{i}.md", "old #{i}\r\n", SPEC_USER, "Add" }
+      storage.update(%w[pages/0.md pages/1.md pages/2.md pages/none.md], SPEC_USER, "Update") do |path, content|
+        path == "pages/1.md" ? content : content.sub("old", "new")
+      end
+      (0..2).map { |i| storage.read "pages/#{i}.md" }.should eq ["new 0\r\n", "old 1\r\n", "new 2\r\n"]
+      storage.update(["pages/0.md"], SPEC_USER, "Nothing") { |_, content| content }
+      git_log(storage).lines.size.should eq 4
+    end
+  end
+
   it "handles more paths than fit on a command line, and long messages" do
     with_each_storage do |storage, _|
       name = "x" * 200
@@ -660,6 +672,7 @@ describe Fluence::Storage do
       storage.rename paths.map { |path| {path, path.sub("media/", "media/y")} }, SPEC_USER, "Rename\n\n#{paths.join '\n'}"
       storage.list("media").size.should eq 1200
       storage.list("media/y#{name}").size.should eq 1200
+      storage.update(storage.list("media"), SPEC_USER, "Update") { |_, content| "#{content}!" }
       storage.delete storage.list("media"), SPEC_USER, "Delete"
       storage.list("media").should be_empty
     end
@@ -673,6 +686,7 @@ describe Fluence::Storage do
 
       expect_raises(Fluence::Error, "refused") { storage.delete ["media/d/a", "media/c"], SPEC_USER, "Delete" }
       expect_raises(Fluence::Error, "refused") { storage.rename [{"media/d/a", "media/c"}, {"media/d/b", "media/e/b"}], SPEC_USER, "Rename" }
+      expect_raises(Fluence::Error, "refused") { storage.update(["media/c"], SPEC_USER, "Update") { "new" } }
 
       storage.list("media").should eq %w[media/c media/d/a media/d/b]
       storage.list("media").each { |path| storage.read(path).should eq path }

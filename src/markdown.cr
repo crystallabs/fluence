@@ -131,8 +131,11 @@ struct Fluence::Markdown
 
   # The document tree of *input*. If the parser fails, the document is
   # empty, so that the page can still be opened, and corrected.
+  #
+  # Line breaks at the end are left out, since they make markd set the last
+  # line of the last blocks (`Markd::Node#source_pos`) wrong.
   def self.parse(input : String) : Markd::Node
-    parse! input
+    parse! input.rstrip("\r\n")
   rescue
     parse! ""
   end

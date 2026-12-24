@@ -120,6 +120,12 @@ module Fluence
       rename [{old_path, new_path}], user, message
     end
 
+    # Changes several files in one commit: yields each of *paths* that
+    # exists with its current content, and stores what the block returns.
+    # There is no commit if that is the same for all files. The block is
+    # called again if the repository changes meanwhile.
+    abstract def update(paths : Array(String), user : Fluence::User, message : String, &block : String, String -> String)
+
     # Raises unless every file in *moves* can go to its new path. The block
     # tells which of the paths it is given are files (true) or directories
     # (false).

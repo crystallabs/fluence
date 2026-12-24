@@ -71,11 +71,11 @@ describe Fluence::Page do
       Fluence::Page.new("linker").read.should eq "[g](/pages/docs/handbook) ![s](/media/docs/handbook/shot.png)\n"
 
       log = storage.log("pages/docs/handbook.md")
-      log.map(&.subject).should eq ["Update page docs/handbook", "Rename page docs/guide -> docs/handbook", "Create page docs/guide"]
-      log[0].body.should eq "Rewrite the page's own links after renaming page docs/guide -> docs/handbook"
+      log.map(&.subject).should eq ["Update links after renaming page docs/guide -> docs/handbook", "Rename page docs/guide -> docs/handbook", "Create page docs/guide"]
       log[1].body.should contain "media/docs/guide/shot.png -> media/docs/handbook/shot.png"
       storage.log("media/docs/handbook/shot.png")[0].subject.should eq "Rename page docs/guide -> docs/handbook"
-      storage.log("pages/linker.md")[0].body.should eq "Update links after renaming page docs/guide -> docs/handbook"
+      # Together with the links in other pages.
+      storage.log("pages/linker.md")[0].subject.should eq "Update links after renaming page docs/guide -> docs/handbook"
     end
   end
 
@@ -192,5 +192,65 @@ describe "a page name with a capital dotted I" do
   it "is the same after another round" do
     name = Fluence::Page.new("İstanbul").name
     Fluence::Page.new(name).name.should eq name
+  end
+end
+
+describe Fluence::Page::Renaming do
+  it "moves a subtree in one commit, and updates all links in another one" do
+    with_each_storage do |storage, _|
+      Fluence::Page.new("t").update! SPEC_USER, "[a](t/a) ![i](/media/t/i.png) [out](out)\n"
+      Fluence::Page.new("t/a").update! SPEC_USER, "[top](../t) [me](.) ![i](../../media/t/i.png) [new](not-yet)\n"
+      Fluence::Media.new("t/i.png").write SPEC_USER, "I"
+      Fluence::Media.new("t/a/j.png").write SPEC_USER, "J"
+      Fluence::Page.new("other").update! SPEC_USER, "[a](/pages/T/A?edit#b) [f](/pages/t/future) [t2](/pages/t2) ![j](/media/t/a/j.png)\n"
+      Fluence::Page.new("t/a/deep").update! SPEC_USER, "[up](..) [here](.)\n"
+      commits = git_log(storage).lines.size
+
+      renaming = Fluence::Page::Renaming.new Fluence::Page.new("t"), "x/new", subtree: true
+      renaming.old_urls.should eq %w[/pages/t /pages/t/a /pages/t/a/deep /media/t/a/j.png /media/t/i.png]
+      renaming.new_urls.should eq %w[/pages/x/new /pages/x/new/a /pages/x/new/a/deep /media/x/new/a/j.png /media/x/new/i.png]
+      renaming.run! SPEC_USER, intlinks: true
+      renaming.links_left?.should be_false
+
+      git_log(storage).lines.size.should eq commits + 2
+      Fluence::PAGES.names.should eq %w[other x/new x/new/a x/new/a/deep]
+      storage.list("media").should eq %w[media/x/new/a/j.png media/x/new/i.png]
+      Fluence::Page.new("x/new").read.should eq "[a](/pages/x/new/a) ![i](/media/x/new/i.png) [out](/pages/out)\n"
+      Fluence::Page.new("x/new/a").read.should eq "[top](/pages/x/new) [me](.) ![i](/media/x/new/i.png) [new](not-yet)\n"
+      Fluence::Page.new("x/new/a/deep").read.should eq "[up](..) [here](.)\n"
+      Fluence::Page.new("other").read.should eq "[a](/pages/x/new/a?edit#b) [f](/pages/x/new/future) [t2](/pages/t2) ![j](/media/x/new/a/j.png)\n"
+    end
+  end
+
+  it "finds links however they are written" do
+    with_each_storage do
+      Fluence::Page.new("caf\u{e9}-1").update! SPEC_USER, "x\n"
+      Fluence::Page.new("a").update! SPEC_USER, "[1](/pages/caf%C3%A9%201?a=1&b#c) [2](/pages/caf&#233;-1#d) [3](</pages/Caf\u{e9} 1>)\n\n[4]: caf\u{e9}\\-1 't'\n"
+      Fluence::Page.new("caf\u{e9}-1").rename! SPEC_USER, "tea", intlinks: true
+      Fluence::Page.new("a").read.should eq "[1](/pages/tea?a=1&b#c) [2](/pages/tea#d) [3](</pages/tea>)\n\n[4]: /pages/tea 't'\n"
+    end
+  end
+
+  it "leaves pages alone that are not valid UTF-8, and tells so" do
+    with_each_storage do |storage, _|
+      Fluence::Page.new("old").update! SPEC_USER, "x\n"
+      bytes = String.new(Bytes[0xff, 0x20]) + "[x](/pages/old)\n"
+      storage.write "pages/latin.md", bytes, SPEC_USER, "Add"
+      renaming = Fluence::Page::Renaming.new Fluence::Page.new("old"), "new"
+      renaming.run! SPEC_USER, intlinks: true
+      renaming.links_left?.should be_true
+      storage.read("pages/latin.md").to_slice.should eq bytes.to_slice
+    end
+  end
+
+  it "does not replace attachments without being asked to" do
+    with_each_storage do |storage, _|
+      Fluence::Page.new("a").update! SPEC_USER, "A\n"
+      Fluence::Media.new("a/f.txt").write SPEC_USER, "A"
+      Fluence::Media.new("b/f.txt").write SPEC_USER, "B"
+      expect_raises(Fluence::Error409, "media/b/f.txt") { Fluence::Page.new("a").rename! SPEC_USER, "b" }
+      Fluence::PAGES.names.should eq ["a"]
+      storage.read("media/b/f.txt").should eq "B"
+    end
   end
 end

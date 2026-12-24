@@ -132,54 +132,26 @@ class PagesController < ApplicationController
   private def update_rename(main_page)
     new_main_name = params.body["input-page-name"]?.to_s.strip
     return redirect_to main_page.url if new_main_name.empty?
-    subtree = !!params.body["input-page-subtree"]?
-    overwrite = !!params.body["input-page-overwrite"]?
-    pages = [main_page]
-    if subtree
-      pages += subtree_of main_page
-    end
-    return unless writable! main_page, pages
     # TODO: if input-page-name does not begin with /, do relative rename to the current path
-
-    page = main_page
-    old_url = page.url
-    begin
-      old_main_name = main_page.name
-      new_main_name = Fluence::Page.new(new_main_name).name
-      renames = pages.map { |entry| {entry, Fluence::Page.new(new_main_name + entry.name.lchop(old_main_name))} }
-      # Checked for all pages before the first one is moved, so that a
-      # subtree is not left half renamed.
-      renames.each { |entry, new_page| check_rename! entry, new_page, overwrite }
-
-      renames.each do |entry, new_page|
-        page, old_url, old_name = entry, entry.url, entry.name
-        page.rename! current_user, new_page.name, overwrite, intlinks: !!params.body["input-page-intlinks"]?,
-          subtree: subtree ? {old_main_name, new_main_name} : nil
-        flash["success success-#{old_name}"] = "Page '#{old_name}' has been renamed to '#{page.name}'"
-        if page.links_left?
-          flash["warning warning-#{old_name}"] = "Some links to '#{old_name}' are in pages you are not permitted to change, and still have the old name."
-        end
-      end
-    rescue e : Fluence::Page::AlreadyExists | Fluence::Error
-      flash["danger danger-#{page.name}"] = e.to_s
-      return redirect_to old_url
-    end
-    redirect_to main_page.url
-  end
-
-  # Raises unless *page* can be renamed to *new_page*: the user must be
-  # permitted to write at the destination too, including where the page's
-  # attachments move to, and there must be no page yet, unless it is to be
-  # overwritten.
-  private def check_rename!(page, new_page, overwrite : Bool)
-    old_url, new_url = {page, new_page}.map { |entry| Fluence::Media.new(entry.name).url }
-    destinations = [new_page.url] + attachment_urls(page).map { |url| new_url + url.lchop(old_url) }
-    destinations.each do |url|
+    renaming = Fluence::Page::Renaming.new main_page, new_main_name, subtree: !!params.body["input-page-subtree"]?
+    return unless writable! main_page, renaming.old_urls
+    renaming.new_urls.each do |url|
       unless Fluence::ACL.permitted?(current_user, url, Acl::Perm::Write)
         raise Fluence::Error403.new "You are not permitted to write to '#{url}'."
       end
     end
-    page.check_destination! new_page, overwrite
+
+    renaming.run! current_user, overwrite: !!params.body["input-page-overwrite"]?, intlinks: !!params.body["input-page-intlinks"]?
+    renaming.pages.each do |old_name, new_name|
+      flash["success success-#{old_name}"] = "Page '#{old_name}' has been renamed to '#{new_name}'"
+    end
+    if renaming.links_left?
+      flash["warning"] = "Some pages still have links to the old name: you are not permitted to change them, or they are not valid UTF-8."
+    end
+    redirect_to Fluence::Page.new(new_main_name).url
+  rescue e : Fluence::Page::AlreadyExists | Fluence::Error
+    flash["danger danger-#{main_page.name}"] = e.to_s
+    redirect_to main_page.url
   end
 
   private def update_delete(main_page)
@@ -188,7 +160,7 @@ class PagesController < ApplicationController
       if params.body["input-page-subtree"]?
         pages += subtree_of main_page
       end
-      return unless writable! main_page, pages
+      return unless writable! main_page, pages.map(&.url) + pages.flat_map { |page| attachment_urls page }
 
       pages.each do |page|
         page.delete current_user if page.exists?
@@ -289,19 +261,16 @@ class PagesController < ApplicationController
     pages.empty? ? not_found(html) : html
   end
 
-  # Whether the user may write to all *pages* (*main_page* and perhaps its
-  # subpages) and their attachments; if not, a flash and a redirect are
+  # Whether the user may write to all *urls*, those of *main_page*, perhaps
+  # its subpages, and their attachments; if not, a flash and a redirect are
   # queued. Which ones are protected is not told, since the user may not be
   # permitted to know of them.
-  private def writable!(main_page, pages) : Bool
+  private def writable!(main_page, urls : Array(String)) : Bool
     user = current_user
-    protected_entries = if !pages.all? { |page| Fluence::ACL.permitted?(user, page.url, Acl::Perm::Write) }
-                          "subpages"
-                        elsif !pages.all? { |page| attachment_urls(page).all? { |url| Fluence::ACL.permitted?(user, url, Acl::Perm::Write) } }
-                          "attachments"
-                        end
-    return true unless protected_entries
-    flash["danger"] = "You are not permitted to write to all #{protected_entries} of '#{main_page.name}'."
+    refused = urls.find { |url| !Fluence::ACL.permitted?(user, url, Acl::Perm::Write) }
+    return true unless refused
+    kind = refused.starts_with?("#{Fluence::OPTIONS.pages_prefix}/") ? "subpages" : "attachments"
+    flash["danger"] = "You are not permitted to write to all #{kind} of '#{main_page.name}'."
     redirect_to main_page.url
     false
   end

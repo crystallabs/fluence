@@ -1648,7 +1648,7 @@ describe "updating links on rename" do
       ensure
         Fluence::ACL["user"].delete "/pages/locked"
       end
-      client.get("/pages/new").body.should contain "are in pages you are not permitted to change"
+      client.get("/pages/new").body.should contain "Some pages still have links to the old name"
       Fluence::Page.new("open").read.should eq "[t](/pages/new)\n"
       Fluence::Page.new("locked").read.should eq "[t](/pages/target)\n"
     end

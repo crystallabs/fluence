@@ -38,8 +38,13 @@ class Fluence::Page < Fluence::File
     # is computed from (`Fluence::Markdown.plain_text`). So `anchors` of
     # the result are exactly the ids of the rendered headings.
     def self.toc(content : String) : Toc
+      toc Fluence::Markdown.parse(content)
+    end
+
+    # :ditto:
+    def self.toc(document : Markd::Node) : Toc
       toc = Toc.new
-      walker = Fluence::Markdown.parse(content).walker
+      walker = document.walker
       while event = walker.next
         node, entering = event
         next unless entering && node.type.heading?

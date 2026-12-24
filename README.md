@@ -75,13 +75,13 @@ Page content is GitHub Flavored Markdown (tables, strikethrough, autolinks, emoj
 
 ## Page history
 
-Every change made through the wiki is a git commit whose subject names the action and the entry: `Create page docs/guide`, `Update page docs/guide`, `Rename page docs/guide -> docs/handbook`, `Delete page docs/guide`, `Upload media docs/guide/shot.png`. The optional "Change summary" entered next to the Save button becomes the commit body, and automated follow-up edits (link rewrites after a rename, restores) describe themselves there too. Commits are authored by the acting wiki user and committed by "Fluence Wiki".
+Every change made through the wiki is a git commit whose subject names the action and the entry: `Create page docs/guide`, `Update page docs/guide`, `Rename page docs/guide -> docs/handbook`, `Delete page docs/guide`, `Upload media docs/guide/shot.png`. The optional "Change summary" entered next to the Save button becomes the commit body, restores describe themselves there too, and the links updated after a rename are a commit of their own (`Update links after renaming page docs/guide -> docs/handbook`). Commits are authored by the acting wiki user and committed by "Fluence Wiki".
 
 Each page links to its history (`/pages/<name>?history`): the list of commits that touched it, following renames. Every revision can be viewed as it was (`?rev=<commit>`) and its changes shown as a diff (`?diff=<commit>`); users with write permission on the page can restore any revision, which saves its content as a new commit. The history views live under the page's own URL, so the page's ACL applies to them.
 
 ## Renaming and deleting pages
 
-Renaming a page moves its attachments (`media/<name>/...`) along with it in the same commit and rewrites the page's links to them, to itself, and relative ones, so that they keep working; with "Update links" checked, links in other pages to the page and to its attachments are rewritten too, except in pages the user may not write to. Deleting a page deletes its attachments in the same commit. Attachments of subpages stay with the subpages in both cases.
+Renaming a page moves its attachments (`media/<name>/...`) along with it in the same commit, and so its subpages and their attachments if these are to be renamed too. Links in the moved pages, relative ones included, are then updated to lead where they did before; with "Update links" checked, so are links to them in other pages, except in those the user may not write to. Deleting a page deletes its attachments in the same commit. If subpages are not included, they keep their attachments in both cases.
 
 ## Pages by title
 

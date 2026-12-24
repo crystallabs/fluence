@@ -1,34 +1,60 @@
 class Fluence::Page < Fluence::File
-  # Walks markdown content line by line, telling code from prose.
+  # Tells the lines of markdown content apart by the block they belong to,
+  # as the renderer sees it.
   module Lines
-    # The opening of a fenced code block: three or more backticks (with none
-    # in the rest of the line, or it is inline code) or tildes.
-    private FENCE = /\A {0,3}(`{3,}(?=[^`]*\z)|~{3,})/
-
     # Yields every line of *content* (with its line terminator, so the
-    # lines joined reproduce the content) and whether it is code: a line
-    # inside a fenced (``` or ~~~) block, the fences themselves, and indented
-    # code (four leading spaces). Markdown constructs are only recognized
-    # in prose lines.
-    def self.each(content : String, &)
-      fence = nil
+    # lines joined reproduce the content) and whether it is code, that is,
+    # belongs to a fenced or indented code block. Markdown constructs are
+    # only recognized in prose lines.
+    def self.each(content : String, document : Markd::Node = Fluence::Markdown.parse(content), &)
+      blocks = blocks document
+      number = 0
       content.each_line(chomp: false) do |line|
-        indented = line.starts_with? "    "
-        if fence
-          fence = nil if !indented && closes?(line, fence)
-          yield line, true
-        else
-          fence = line.match(FENCE).try &.[1] unless indented
-          yield line, indented || !fence.nil?
-        end
+        number += 1
+        yield line, blocks[number]? == CODE
       end
     end
 
-    # A block is closed by a line of nothing but the character it was
-    # opened with, at least as many times.
-    private def self.closes?(line : String, fence : String) : Bool
-      marker = line.strip
-      marker.size >= fence.size && marker.each_char.all?(fence[0])
+    # Yields the byte range of each stretch of text in which markup such as
+    # a link can go over several lines: a paragraph or heading, else a line.
+    # Code is left out.
+    def self.each_text(content : String, document : Markd::Node, &)
+      blocks = blocks document
+      number = start = pos = 0
+      last = nil
+      content.each_line(chomp: false) do |line|
+        number += 1
+        block = blocks[number]?
+        if number > 1 && (block.nil? || block != last)
+          yield start, pos unless last == CODE
+          start = pos
+        end
+        last = block
+        pos += line.bytesize
+      end
+      yield start, pos if pos > start && last != CODE
+    end
+
+    private CODE = 0
+
+    # Line number => id of the paragraph or heading there, or CODE.
+    private def self.blocks(document : Markd::Node) : Hash(Int32, Int32)
+      ret = {} of Int32 => Int32
+      id = CODE
+      walker = document.walker
+      while event = walker.next
+        node, entering = event
+        next unless entering
+        if node.type.code_block?
+          block = CODE
+        elsif node.type.paragraph? || node.type.heading?
+          block = id += 1
+        else
+          next
+        end
+        (node.source_pos[0][0]..node.source_pos[1][0]).each { |line| ret[line] = block }
+      end
+      ret
     end
   end
 end

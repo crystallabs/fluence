@@ -1,3 +1,5 @@
+require "file_utils"
+
 module Fluence
   # Storage directly on a git repository — normally a bare one — with no
   # checkout at all. Reads come from the HEAD commit via `git cat-file` and
@@ -136,6 +138,27 @@ module Fluence
       end
     end
 
+    def update(paths : Array(String), user : Fluence::User, message : String, &block : String, String -> String)
+      @lock.synchronize do
+        retrying_conflict do
+          next unless base = head
+          changes = {} of String => String
+          # In batches, so as not to hold the whole wiki in memory.
+          paths.each_slice(PATHS_AT_ONCE) do |slice|
+            read_files(slice, base).each do |path, content|
+              updated = block.call path, content
+              changes[path] = updated if updated != content
+            end
+          end
+          next if changes.empty?
+          blobs = hash_objects changes.values
+          files = files(base, changes.keys)
+          changes.keys.each_with_index { |path, i| files[path] = files[path].copy_with oid: blobs[i] }
+          commit(user, message, base) { |index_env| index_add files, index_env }
+        end
+      end
+    end
+
     protected def follow(path : String, limit : Int32, rev : String?) : String
       rev ||= read_rev || return ""
       status, output = git log_args(path, limit, rev)
@@ -264,6 +287,19 @@ module Fluence
     private def index_add(files : Hash(String, TreeFile), index_env : Hash(String, String))
       git! ["update-index", "-z", "--index-info"], env: index_env,
         input: IO::Memory.new(files.join { |path, file| "#{file.mode} #{file.oid}\t#{path}\0" })
+    end
+
+    # Stores several blobs with one process, which can only read them from
+    # files.
+    private def hash_objects(contents : Array(String)) : Array(String)
+      dir = ::File.tempname "fluence-blobs"
+      ::Dir.mkdir dir, 0o700
+      begin
+        paths = contents.map_with_index { |content, i| ::File.join(dir, i.to_s).tap { |path| ::File.write path, content } }
+        git!(["hash-object", "-w", "--no-filters", "--stdin-paths"], input: IO::Memory.new(paths.join('\n'))).split
+      ensure
+        FileUtils.rm_rf dir
+      end
     end
 
     private def hash_object(content : String | IO) : String
