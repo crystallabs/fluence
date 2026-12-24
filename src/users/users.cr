@@ -157,11 +157,13 @@ class Fluence::Users < Lockable
   # Operation read and write (erase the internal list and the file)
   #
   # Registers a new user by create a new `User` with `name`, `password` and `groups`
-  # and then update the file with the new list of users.
-  def register!(name : String, password : String, groups : Array(String) = %w[user])
+  # and then update the file with the new list of users. If there are no
+  # users yet, the new one gets the groups *first* instead, if given.
+  def register!(name : String, password : String, groups : Array(String) = %w[user], first : Array(String)? = nil)
     raise User::Invalid.new "The password cannot be empty" if password.empty?
     user = User.new(name, password, groups).encrypt!
     transaction! do |users|
+      user.groups = first if first && users.list.empty?
       users.add user
     end
     user

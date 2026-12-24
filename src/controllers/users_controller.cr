@@ -51,16 +51,16 @@ class UsersController < ApplicationController
 
   # post /users/register
   def register_validates
+    # Read first: until it has arrived, others may have registered.
+    name, password = {"username", "password"}.map { |field| params.body[field]?.to_s }
     return unless registration_open!
     acl_permit! :write
     begin
       # The first user to register becomes admin; without that, a fresh
       # install would have no way to ever reach the admin interface.
-      first_user = Fluence::USERS.load!.list.empty?
-      groups = first_user ? %w[user admin] : %w[user]
-      user = Fluence::USERS.register! params.body["username"].to_s, params.body["password"].to_s, groups
+      user = Fluence::USERS.register! name, password, %w[user], first: %w[user admin]
       flash["success"] = "You have now registered a new username '#{user.name}'. Please log in."
-      flash["info"] = "As the first registered user, you have administrator rights." if first_user
+      flash["info"] = "As the first registered user, you have administrator rights." if user.group? "admin"
       redirect_to "#{Fluence::OPTIONS.users_prefix}/login"
     rescue err
       flash["danger"] = "Cannot register this account: #{err.message}."

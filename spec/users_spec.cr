@@ -169,3 +169,17 @@ describe "user names" do
     end
   end
 end
+
+describe "the first registration" do
+  it "is decided when the user is added" do
+    file = File.tempname "fluence-users"
+    begin
+      users = Fluence::Users.new file
+      users.register!("a", "password", first: %w[user admin]).groups.should eq %w[user admin]
+      users.register!("b", "password", first: %w[user admin]).groups.should eq %w[user]
+      users.load!["a"].group?("admin").should be_true
+    ensure
+      File.delete? file
+    end
+  end
+end
