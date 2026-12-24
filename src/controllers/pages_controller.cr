@@ -146,7 +146,7 @@ class PagesController < ApplicationController
         old_url = page.url
         begin
           old_name = page.name
-          new_name = page.name.sub /^#{Regex.escape old_main_page_name}/, new_main_name
+          new_name = new_main_name + page.name.lchop(old_main_page_name)
 
           # The user must be permitted to write at the destination too,
           # including where the page's attachments move to.
