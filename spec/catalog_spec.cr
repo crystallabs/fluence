@@ -105,3 +105,18 @@ describe Fluence::Catalog do
     end
   end
 end
+
+describe Fluence::Catalog do
+  it "lists what is below one entry only" do
+    with_each_storage do
+      %w[a a/b a/b/c a/d/e ab].each { |name| Fluence::Page.new(name).update! SPEC_USER, "# T #{name}\n" }
+      Fluence::PAGES.names("a").should eq %w[a/b a/b/c a/d/e]
+      children = Fluence::PAGES.children1 "a"
+      children.transform_values { |(key, entry)| {key, entry.try(&.title)} }.should eq({
+        "a/b" => {"b", "T a/b"},
+        "a/d" => {"d", nil},
+      })
+      Fluence::PAGES.search_entries("t a/").map(&.title).should eq ["T a/b", "T a/b/c", "T a/d/e"]
+    end
+  end
+end

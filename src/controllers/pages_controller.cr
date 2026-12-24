@@ -235,15 +235,12 @@ class PagesController < ApplicationController
     results = [] of Fluence::Page
     media_results = [] of Fluence::Media
     unless query.empty?
-      results = Fluence::PAGES.search(query).compact_map do |name|
-        page = Fluence::Page.new name
-        next unless Fluence::ACL.permitted?(current_user, page.url, Acl::Perm::Read)
-        page.process!
+      user = current_user
+      results = Fluence::PAGES.search_entries(query).select do |page|
+        Fluence::ACL.permitted? user, page.url, Acl::Perm::Read
       end
-      media_results = Fluence::MEDIA.search(query).compact_map do |name|
-        media = Fluence::Media.new name
-        next unless Fluence::ACL.permitted?(current_user, media.url, Acl::Perm::Read)
-        media.process!
+      media_results = Fluence::MEDIA.search_entries(query).select do |media|
+        Fluence::ACL.permitted? user, media.url, Acl::Perm::Read
       end
     end
     title = "Search - #{title()}"
@@ -292,7 +289,6 @@ class PagesController < ApplicationController
   end
 
   private def subtree_of(page)
-    prefix = page.name + "/"
-    Fluence::PAGES.names.select(&.starts_with?(prefix)).map { |name| Fluence::Page.new(name) }
+    Fluence::PAGES.names(page.name).map { |name| Fluence::Page.new(name) }
   end
 end

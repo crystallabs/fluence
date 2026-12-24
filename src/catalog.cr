@@ -15,9 +15,14 @@ module Fluence
       Fluence::Storage.current
     end
 
-    # All entry names under this catalog's prefix, e.g. ["home", "dir/sub"].
-    def names : Array(String)
-      storage.list(@prefix).compact_map { |path| T.storage_path_to_name path }
+    # All entry names under this catalog's prefix, e.g. ["home", "dir/sub"],
+    # or only those below the entry or directory *parent*.
+    def names(parent : String = "") : Array(String)
+      storage.list(storage_dir(parent)).compact_map { |path| T.storage_path_to_name path }
+    end
+
+    private def storage_dir(parent : String) : String
+      parent.empty? ? @prefix : "#{@prefix}/#{parent}/"
     end
 
     # Map of name => display title. For titled content (pages) the title is
@@ -28,9 +33,9 @@ module Fluence
     end
 
     # Titles of the given *names* (see `#titles`), for callers that have
-    # listed them already.
-    def titles(names : Array(String)) : Hash(String, String)
-      heads = T.titled? ? storage.headings(@prefix) : {} of String => String
+    # listed them already; *parent* is the one they were listed with.
+    def titles(names : Array(String), parent : String = "") : Hash(String, String)
+      heads = T.titled? ? storage.headings(storage_dir(parent)) : {} of String => String
       ret = {} of String => String
       names.each do |name|
         ret[name] = heads[T.new(name).path]? || ::File.basename(name)
@@ -63,16 +68,16 @@ module Fluence
     # `{key => {display_key, entry_or_nil}}`; nil marks a subdirectory level.
     def children1(name : String = "")
       ret = {} of String => {String, T?}
-      all = names
-      titles_map = titles all
-      pattern = name.empty? ? /^(.+?)($|\/)/ : /^(#{Regex.escape(name)}\/(.+?))($|\/)/
-      key_group = name.empty? ? 1 : 2
-      last_group = name.empty? ? 2 : 3
+      all = names name
+      titles_map = titles all, name
+      base = name.empty? ? "" : "#{name}/"
       all.each do |entry|
-        if md = entry.match pattern
-          key = md[key_group].to_s
-          val = md[last_group]? == "/" ? nil : entry_with_title(entry, titles_map)
-          ret[md[1]] = {key, val} if !ret[md[1]]? || val
+        key, below, _ = entry.lchop(base).partition('/')
+        child = base + key
+        if below.empty?
+          ret[child] = {key, entry_with_title(entry, titles_map)}
+        else
+          ret[child] ||= {key, nil}
         end
       end
       ret
@@ -107,13 +112,18 @@ module Fluence
     # Returns names matching *query* (case-insensitive) in their name,
     # title, or content.
     def search(query : String) : Array(String)
+      search_entries(query).map &.name
+    end
+
+    # Like `#search`, but returns the entries, carrying their titles.
+    def search_entries(query : String) : Array(T)
       q = query.downcase
       titles_map = titles
       name_hits = titles_map.keys.select do |entry|
         entry.downcase.includes?(q) || titles_map[entry].downcase.includes?(q)
       end
       content_hits = storage.search(query, @prefix).compact_map { |path| T.storage_path_to_name path }
-      (name_hits | content_hits).sort
+      (name_hits | content_hits).sort!.map { |name| entry_with_title name, titles_map }
     end
 
     # Computes the amount of common chars at the beginning of each string

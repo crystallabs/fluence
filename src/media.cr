@@ -65,8 +65,7 @@ class Fluence::Media < Fluence::File
 
   # Does any media entry exist below this one?
   def directory?
-    prefix = @name + "/"
-    Fluence::MEDIA.names.any? &.starts_with?(prefix)
+    !Fluence::MEDIA.names(@name).empty?
   end
 
   # Renames the media without modifying the current Media object.

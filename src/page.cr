@@ -99,14 +99,12 @@ class Fluence::Page < Fluence::File
 
   # Does any page exist below this one?
   def directory?
-    prefix = @name + "/"
-    Fluence::PAGES.names.any? &.starts_with?(prefix)
+    !subpage_names.empty?
   end
 
   # Names of the existing pages below this one.
   private def subpage_names : Array(String)
-    prefix = @name + "/"
-    Fluence::PAGES.names.select &.starts_with?(prefix)
+    Fluence::PAGES.names @name
   end
 
   # Storage paths of this page's attachments: everything under
