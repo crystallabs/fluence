@@ -60,14 +60,12 @@ module Fluence
 
     def exists?(path : String) : Bool
       rev = read_rev || return false
-      status, _ = git ["cat-file", "-e", "#{rev}:#{path}"]
-      status.success?
+      files(rev, [path]).has_key? path
     end
 
     def size(path : String) : Int64?
       rev = read_rev || return
-      status, output = git ["cat-file", "-s", "#{rev}:#{path}"]
-      status.success? ? output.strip.to_i64? : nil
+      files(rev, [path])[path]?.try &.size
     end
 
     def list(prefix : String) : Array(String)
@@ -94,13 +92,8 @@ module Fluence
       @lock.synchronize do
         retrying_conflict do
           # Checked against the live HEAD, which the commit builds on.
-          paths.each do |path|
-            status, _ = git ["cat-file", "-e", "HEAD:#{path}"]
-            raise Error404.new "No such file: #{path}" unless status.success?
-          end
-          commit(user, message) do |index_env|
-            paths.each { |path| index_remove path, index_env }
-          end
+          existing_files paths
+          commit(user, message) { |index_env| index_remove paths, index_env }
         end
       end
     end
@@ -108,16 +101,13 @@ module Fluence
     def rename(moves : Array({String, String}), user : Fluence::User, message : String)
       @lock.synchronize do
         retrying_conflict do
-          blobs = moves.map do |old_path, _|
-            status, blob = git ["rev-parse", "HEAD:#{old_path}"]
-            raise Error404.new "No such file: #{old_path}" unless status.success?
-            blob.strip
-          end
+          files = existing_files moves.map(&.[0])
           commit(user, message) do |index_env|
-            moves.each { |old_path, _| index_remove old_path, index_env }
-            moves.each_with_index do |(_, new_path), i|
-              git! ["update-index", "--add", "--cacheinfo", "100644,#{blobs[i]},#{new_path}"], env: index_env
+            index_remove moves.map(&.[0]), index_env
+            additions = moves.flat_map do |old_path, new_path|
+              ["--cacheinfo", "#{files[old_path].mode},#{files[old_path].oid},#{new_path}"]
             end
+            git! ["update-index", "--add"] + additions, env: index_env
           end
         end
       end
@@ -205,12 +195,36 @@ module Fluence
       @pins_lock.synchronize { @pins[fiber] = oid if @pins.has_key? fiber }
     end
 
-    # Removes *path* from the temporary index. `update-index --force-remove`
+    # A file in a commit's tree.
+    private record TreeFile, mode : String, oid : String, size : Int64
+
+    # Those of *paths* that are files (not directories) in commit *rev*,
+    # looked up in one go.
+    private def files(rev : String, paths : Array(String)) : Hash(String, TreeFile)
+      ret = {} of String => TreeFile
+      status, output = git ["ls-tree", "-l", "-z", rev, "--"] + paths
+      return ret unless status.success?
+      output.split('\0', remove_empty: true) do |entry|
+        info, _, path = entry.partition('\t')
+        mode, type, oid, size = info.split
+        ret[path] = TreeFile.new mode, oid, size.to_i64 if type == "blob"
+      end
+      ret
+    end
+
+    # `#files` in the live HEAD, raising `Error404` unless all exist.
+    private def existing_files(paths : Array(String)) : Hash(String, TreeFile)
+      found = files "HEAD", paths
+      paths.each { |path| raise Error404.new "No such file: #{path}" unless found.has_key? path }
+      found
+    end
+
+    # Removes *paths* from the temporary index. `update-index --force-remove`
     # insists on a work tree, but the --index-info form with mode 0 works
     # in a bare repository too.
-    private def index_remove(path : String, index_env : Hash(String, String))
-      git! ["update-index", "--index-info"], env: index_env,
-        input: IO::Memory.new("0 #{"0" * 40}\t#{path}\n")
+    private def index_remove(paths : Array(String), index_env : Hash(String, String))
+      git! ["update-index", "-z", "--index-info"], env: index_env,
+        input: IO::Memory.new(paths.join { |path| "0 #{ZERO_OID}\t#{path}\0" })
     end
 
     private def hash_object(content : String | IO) : String

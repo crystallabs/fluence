@@ -24,9 +24,8 @@ module Fluence
     end
 
     def read(path : String) : String
+      raise Error404.new "No such file: #{path}" unless exists? path
       ::File.read abs(path)
-    rescue ::File::NotFoundError
-      raise Error404.new "No such file: #{path}"
     end
 
     def exists?(path : String) : Bool
@@ -34,8 +33,7 @@ module Fluence
     end
 
     def size(path : String) : Int64?
-      info = ::File.info? abs(path)
-      info.try &.size.to_i64
+      ::File.size abs(path) if exists? path
     end
 
     def list(prefix : String) : Array(String)

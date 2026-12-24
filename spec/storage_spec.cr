@@ -377,3 +377,17 @@ describe Fluence::Storage do
     end
   end
 end
+
+describe Fluence::Storage do
+  it "does not take a directory for a file" do
+    with_each_storage do |storage, _|
+      storage.write "media/p/a.txt", "A", SPEC_USER, "upload"
+      storage.exists?("media/p").should be_false
+      storage.size("media/p").should be_nil
+      expect_raises(Fluence::Error404) { storage.read "media/p" }
+      expect_raises(Fluence::Error404) { storage.delete "media/p", SPEC_USER, "m" }
+      expect_raises(Fluence::Error404) { storage.rename "media/p", "media/q", SPEC_USER, "m" }
+      storage.list("media").should eq ["media/p/a.txt"]
+    end
+  end
+end
