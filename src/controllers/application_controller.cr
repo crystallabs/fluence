@@ -25,6 +25,16 @@ class ApplicationController
   def initialize(@env)
   end
 
+  # Answers with *content* and status 404. It is sent right here, since
+  # Kemal puts its own error page in place of what an action returns with
+  # that status. This also skips the filters run after an action.
+  def not_found(content : String) : Nil
+    @env.commit_flash!
+    @env.response.status_code = 404
+    @env.response.print content
+    @env.response.close
+  end
+
   def title
     Fluence::OPTIONS.brand_info
   end

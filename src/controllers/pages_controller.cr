@@ -279,11 +279,11 @@ class PagesController < ApplicationController
       redirect_to pages.first.url
       return
     end
-    @env.response.status_code = 404 if pages.empty?
     sections = pages.map { |page| {page, Fluence::Markdown.to_html(page.read)} }
     tree = page_tree
     title = "Pages titled '#{slug}' - #{title()}"
-    render "titles.slang"
+    html = render "titles.slang"
+    pages.empty? ? not_found(html) : html
   end
 
   # Whether the user may write to all *pages* (*main_page* and perhaps its

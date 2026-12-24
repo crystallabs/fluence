@@ -1501,3 +1501,23 @@ describe "a new password that is too long" do
     end
   end
 end
+
+describe "answers with status 404" do
+  it "are the wiki's own, not Kemal's error page" do
+    with_each_storage do |_, _|
+      # Kemal installs its handler when it starts, but not in the test environment.
+      error(404) { "KEMAL" }
+      begin
+        response = SpecClient.new.get "/titles/nothing"
+        response.status_code.should eq 404
+        response.body.should contain "No readable page has this title."
+        response = SpecClient.new.get "/media/nothing.txt"
+        response.status_code.should eq 404
+        response.body.should eq "Not found: nothing.txt"
+        SpecClient.new.get("/nowhere").body.should eq "KEMAL"
+      ensure
+        Kemal.config.error_handlers.delete 404
+      end
+    end
+  end
+end

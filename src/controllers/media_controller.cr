@@ -7,10 +7,7 @@ class MediaController < ApplicationController
   end
 
   private def show_show(page)
-    unless page.exists?
-      @env.response.status_code = 404
-      return "Not found: #{page.name}"
-    end
+    raise Fluence::Error404.new "Not found: #{page.name}" unless page.exists?
 
     content = page.read
     type = MIME.from_filename?(page.name) || "application/octet-stream"
