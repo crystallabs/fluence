@@ -64,10 +64,14 @@ module Fluence
 
     # Reads all files with one `git cat-file --batch`.
     def read_files(paths : Array(String)) : Hash(String, String)
+      rev = read_rev || return {} of String => String
+      read_files paths, rev
+    end
+
+    private def read_files(paths : Array(String), rev : String) : Hash(String, String)
       ret = {} of String => String
-      return ret if paths.empty?
-      rev = read_rev || return ret
       found = files(rev, paths).to_a
+      return ret if found.empty?
       output = IO::Memory.new git!(["cat-file", "--batch"],
         input: IO::Memory.new(found.join('\n', &.[1].oid) + "\n"))
       # Each object is "<oid> blob <size>\n<content>\n".
@@ -119,16 +123,14 @@ module Fluence
       end
     end
 
-    def rename(moves : Array({String, String}), user : Fluence::User, message : String)
+    def rename(moves : Array({String, String}), user : Fluence::User, message : String, overwrite : Bool = true)
       @lock.synchronize do
         retrying_conflict do
           files = existing_files moves.map(&.[0])
+          check_moves!(moves, overwrite) { |paths| entries("HEAD", paths).transform_values { |entry| !entry.nil? } }
           commit(user, message) do |index_env|
             index_remove files, index_env
-            additions = moves.flat_map do |old_path, new_path|
-              ["--cacheinfo", "#{files[old_path].mode},#{files[old_path].oid},#{new_path}"]
-            end
-            git! ["update-index", "--add"] + additions, env: index_env
+            index_add moves.to_h { |old_path, new_path| {new_path, files[old_path]} }, index_env
           end
         end
       end
@@ -219,18 +221,28 @@ module Fluence
     # A file in a commit's tree.
     private record TreeFile, mode : String, oid : String, size : Int64
 
-    # Those of *paths* that are files (not directories) in commit *rev*,
-    # looked up in one go.
-    private def files(rev : String, paths : Array(String)) : Hash(String, TreeFile)
-      ret = {} of String => TreeFile
-      status, output = git ["ls-tree", "-l", "-z", rev, "--"] + paths
-      return ret unless status.success?
-      output.split('\0', remove_empty: true) do |entry|
-        info, _, path = entry.partition('\t')
-        mode, type, oid, size = info.split
-        ret[path] = TreeFile.new mode, oid, size.to_i64 if type == "blob"
+    # Those of *paths* that exist in commit *rev*; the value is nil for
+    # directories.
+    private def entries(rev : String, paths : Array(String)) : Hash(String, TreeFile?)
+      ret = {} of String => TreeFile?
+      requested = paths.to_set
+      paths.each_slice(PATHS_AT_ONCE) do |slice|
+        status, output = git ["ls-tree", "-l", "-z", rev, "--"] + slice
+        next unless status.success?
+        output.split('\0', remove_empty: true) do |entry|
+          info, _, path = entry.partition('\t')
+          mode, type, oid, size = info.split
+          # Given a directory and something in it, git lists all of it.
+          next unless requested.includes? path
+          ret[path] = type == "blob" ? TreeFile.new(mode, oid, size.to_i64) : nil
+        end
       end
       ret
+    end
+
+    # Those of *paths* that are files in commit *rev*.
+    private def files(rev : String, paths : Array(String)) : Hash(String, TreeFile)
+      entries(rev, paths).compact
     end
 
     # `#files` in the live HEAD, raising `Error404` unless all exist.
@@ -248,6 +260,12 @@ module Fluence
         input: IO::Memory.new(files.join { |path, file| "0 #{"0" * file.oid.size}\t#{path}\0" })
     end
 
+    # Adds *files* to the temporary index.
+    private def index_add(files : Hash(String, TreeFile), index_env : Hash(String, String))
+      git! ["update-index", "-z", "--index-info"], env: index_env,
+        input: IO::Memory.new(files.join { |path, file| "#{file.mode} #{file.oid}\t#{path}\0" })
+    end
+
     private def hash_object(content : String | IO) : String
       input = content.is_a?(String) ? IO::Memory.new(content) : content
       git!(["hash-object", "-w", "--stdin"], input: input).strip
@@ -259,8 +277,7 @@ module Fluence
     # unchanged produces no commit. HEAD is advanced with compare-and-swap,
     # so a concurrent external push raises `Error409` instead of being lost
     # (`retrying_conflict` then re-runs the whole build on the new HEAD).
-    private def commit(user : Fluence::User, message : String, &)
-      base = head
+    private def commit(user : Fluence::User, message : String, base : String? = head, &)
       index_file = ::File.tempname("fluence-index")
       index_env = {"GIT_INDEX_FILE" => index_file}
       begin
@@ -278,9 +295,9 @@ module Fluence
           return
         end
 
-        args = ["commit-tree", tree, "-m", message]
+        args = ["commit-tree", tree, "-F", "-"]
         args += ["-p", base] if base
-        new_commit = git!(args, env: git_env(user)).strip
+        new_commit = git!(args, env: git_env(user), input: IO::Memory.new(message)).strip
 
         # An empty expected old value asserts that the ref does not exist
         # yet, so an unborn HEAD is a compare-and-swap too.

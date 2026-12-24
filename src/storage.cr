@@ -107,12 +107,35 @@ module Fluence
     # Deletes every file in *paths* in one commit.
     abstract def delete(paths : Array(String), user : Fluence::User, message : String)
 
-    # Renames every `{old_path, new_path}` pair in *moves* in one commit.
-    abstract def rename(moves : Array({String, String}), user : Fluence::User, message : String)
+    # So many paths go on one git command line, whose length is limited.
+    PATHS_AT_ONCE = 500
+
+    # Renames every `{old_path, new_path}` pair in *moves* in one commit,
+    # replacing files at the new paths, or, without *overwrite*, raising
+    # `Error409` if there are any.
+    abstract def rename(moves : Array({String, String}), user : Fluence::User, message : String, overwrite : Bool = true)
 
     # Renames *old_path* to *new_path* and commits.
     def rename(old_path : String, new_path : String, user : Fluence::User, message : String)
       rename [{old_path, new_path}], user, message
+    end
+
+    # Raises unless every file in *moves* can go to its new path. The block
+    # tells which of the paths it is given are files (true) or directories
+    # (false).
+    protected def check_moves!(moves : Array({String, String}), overwrite : Bool, & : Array(String) -> Hash(String, Bool))
+      old_paths = moves.map(&.[0]).to_set
+      new_paths = moves.map(&.[1]).to_set
+      parents = new_paths.flat_map { |path| ::Path.posix(path).parents.map(&.to_s) }.to_set
+      existing = yield (new_paths | parents).reject(&.empty?).to_a
+      existing.each do |path, file|
+        next if file && old_paths.includes? path
+        if parents.includes?(path) ? file : !file
+          raise Error.new "There is #{file ? "a file" : "a directory"} named #{path} already"
+        elsif file && !overwrite && new_paths.includes? path
+          raise Error409.new "There is a file named #{path} already"
+        end
+      end
     end
 
     # Returns the commits that touched *path*, newest first, following the

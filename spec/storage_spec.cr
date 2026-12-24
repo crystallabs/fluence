@@ -627,3 +627,59 @@ describe "a repository with SHA-256 object ids" do
     end
   end
 end
+
+describe Fluence::Storage do
+  it "does not replace files on rename unless asked to, nor directories by files" do
+    with_each_storage do |storage, _|
+      {"media/a", "media/b", "media/dir/c"}.each { |path| storage.write path, path, SPEC_USER, "Add" }
+      expect_raises(Fluence::Error409, "media/b") { storage.rename [{"media/a", "media/b"}], SPEC_USER, "Rename", overwrite: false }
+      expect_raises(Fluence::Error, "media/dir") { storage.rename "media/a", "media/dir", SPEC_USER, "Rename" }
+      expect_raises(Fluence::Error, "media/b") { storage.rename "media/a", "media/b/a", SPEC_USER, "Rename" }
+      storage.list("media").should eq %w[media/a media/b media/dir/c]
+
+      storage.rename [{"media/a", "media/b"}, {"media/b", "media/a"}], SPEC_USER, "Swap", overwrite: false
+      storage.read("media/a").should eq "media/b"
+      storage.rename [{"media/a", "media/b"}], SPEC_USER, "Replace"
+      storage.list("media").should eq %w[media/b media/dir/c]
+      storage.read("media/b").should eq "media/b"
+    end
+  end
+
+  it "handles more paths than fit on a command line, and long messages" do
+    with_each_storage do |storage, _|
+      name = "x" * 200
+      paths = (0...1200).map { |i| "media/#{name}/#{name}/#{i}" }
+      if storage.is_a? Fluence::Storage::GitRepo
+        import = "commit #{File.read(File.join(storage.repo, "HEAD")).lchop("ref: ")}committer a <a@a> 0 +0000\ndata 0\n" +
+                 paths.join { |path| "M 100644 inline #{path}\ndata 1\nx\n" }
+        Process.run("git", ["--git-dir", storage.repo, "fast-import", "--quiet"], input: IO::Memory.new(import)).success?.should be_true
+      elsif storage.is_a? Fluence::Storage::WorkTree
+        Dir.mkdir_p File.dirname(File.join(storage.root, paths[0]))
+        paths.each { |path| File.write File.join(storage.root, path), "x" }
+      end
+      storage.rename paths.map { |path| {path, path.sub("media/", "media/y")} }, SPEC_USER, "Rename\n\n#{paths.join '\n'}"
+      storage.list("media").size.should eq 1200
+      storage.list("media/y#{name}").size.should eq 1200
+      storage.delete storage.list("media"), SPEC_USER, "Delete"
+      storage.list("media").should be_empty
+    end
+  end
+
+  it "leaves a working tree as it was when git refuses to commit" do
+    with_each_storage do |storage, _|
+      next unless storage.is_a? Fluence::Storage::WorkTree
+      {"media/d/a", "media/d/b", "media/c"}.each { |path| storage.write path, path, SPEC_USER, "Add" }
+      File.write File.join(storage.root, ".git/hooks/pre-commit"), "#!/bin/sh\necho refused >&2; exit 1\n", perm: 0o755
+
+      expect_raises(Fluence::Error, "refused") { storage.delete ["media/d/a", "media/c"], SPEC_USER, "Delete" }
+      expect_raises(Fluence::Error, "refused") { storage.rename [{"media/d/a", "media/c"}, {"media/d/b", "media/e/b"}], SPEC_USER, "Rename" }
+
+      storage.list("media").should eq %w[media/c media/d/a media/d/b]
+      storage.list("media").each { |path| storage.read(path).should eq path }
+      status = IO::Memory.new
+      Process.run "git", ["status", "--porcelain"], chdir: storage.root, output: status
+      status.to_s.should be_empty
+      Dir.children(storage.root).sort.should eq %w[.git media]
+    end
+  end
+end

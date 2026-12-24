@@ -70,7 +70,7 @@ module Fluence
           in IO     then ::File.open(file, "w") { |io| IO.copy content, io }
           end
         rescue err : ::File::Error
-          raise Error.new "Cannot write #{path}: #{err.os_error.try(&.message) || err.message}"
+          raise Error.new "Cannot write #{path}: #{reason err}"
         end
         commit [path], user, message
       end
@@ -79,25 +79,74 @@ module Fluence
     def delete(paths : Array(String), user : Fluence::User, message : String)
       @lock.synchronize do
         paths.each { |path| raise Error404.new "No such file: #{path}" unless exists? path }
-        paths.each do |path|
-          ::File.delete abs(path)
-          prune_empty_dirs ::File.dirname(abs(path))
-        end
-        commit paths, user, message
+        set_aside(paths) { commit paths, user, message }
       end
     end
 
-    def rename(moves : Array({String, String}), user : Fluence::User, message : String)
+    def rename(moves : Array({String, String}), user : Fluence::User, message : String, overwrite : Bool = true)
       @lock.synchronize do
         moves.each { |old_path, _| raise Error404.new "No such file: #{old_path}" unless exists? old_path }
         moves.each { |_, new_path| check_writable! new_path }
-        moves.each do |old_path, new_path|
-          ::Dir.mkdir_p ::File.dirname(abs(new_path))
-          ::File.rename abs(old_path), abs(new_path)
+        check_moves!(moves, overwrite) do |paths|
+          paths.select { |path| ::File.exists? abs(path) }.to_h { |path| {path, !::Dir.exists?(abs(path))} }
         end
-        moves.each { |old_path, _| prune_empty_dirs ::File.dirname(abs(old_path)) }
-        commit moves.flat_map { |old_path, new_path| [old_path, new_path] }, user, message
+        replaced = moves.map(&.[1]).select { |path| exists? path }
+        set_aside(moves.map(&.[0]) | replaced) do |aside|
+          placed = [] of {String, String}
+          begin
+            moves.each do |old_path, new_path|
+              ::Dir.mkdir_p ::File.dirname(abs(new_path))
+              ::File.rename aside[old_path], abs(new_path)
+              placed << {old_path, new_path}
+            end
+            commit moves.flat_map { |old_path, new_path| [old_path, new_path] }, user, message
+          rescue err
+            placed.each { |old_path, new_path| ::File.rename abs(new_path), aside[old_path] }
+            moves.each { |_, new_path| prune_empty_dirs ::File.dirname(abs(new_path)) }
+            unstage moves.map(&.[1])
+            raise err
+          end
+        end
       end
+    end
+
+    # Takes the files at *paths* out of the way for the duration of the
+    # block, which gets their temporary places, and then deletes what is
+    # left there. If the block raises, everything is put back, so that a
+    # failed operation leaves no uncommitted changes behind.
+    private def set_aside(paths : Array(String), &)
+      dir = ::File.join @root, ".fluence-#{Random::Secure.hex 8}"
+      aside = {} of String => String
+      begin
+        ::Dir.mkdir dir
+        paths.each_with_index do |path, i|
+          place = ::File.join dir, i.to_s
+          ::File.rename abs(path), place
+          aside[path] = place
+        end
+        paths.each { |path| prune_empty_dirs ::File.dirname(abs(path)) }
+        yield aside
+      rescue err
+        aside.each do |path, place|
+          ::Dir.mkdir_p ::File.dirname(abs(path))
+          ::File.rename place, abs(path)
+        end
+        ::Dir.delete? dir
+        unstage paths
+        raise err.is_a?(::File::Error) ? Error.new("Cannot move files: #{reason err}") : err
+      end
+      aside.each_value { |place| ::File.delete? place }
+      ::Dir.delete? dir
+    end
+
+    # Makes git forget what a failed operation has staged. If this fails too,
+    # it does no harm: the wiki stages again whatever it commits.
+    private def unstage(paths : Array(String))
+      paths.each_slice(PATHS_AT_ONCE) { |slice| git ["reset", "--quiet", "--"] + slice }
+    end
+
+    private def reason(err : ::File::Error) : String?
+      err.os_error.try(&.message) || err.message
     end
 
     protected def follow(path : String, limit : Int32, rev : String?) : String
@@ -143,17 +192,17 @@ module Fluence
     # Error output is included only on failure (a warning on stderr must not
     # end up in page content or paths).
     protected def git(args : Array(String), user : Fluence::User? = nil,
-                      env : Hash(String, String)? = nil) : {Process::Status, String}
+                      env : Hash(String, String)? = nil, input : IO = IO::Memory.new) : {Process::Status, String}
       full_env = git_env user
       full_env.merge! env if env
       output, error = IO::Memory.new, IO::Memory.new
       status = Process.run("git", args, env: full_env, chdir: @root,
-        output: output, error: error)
+        input: input, output: output, error: error)
       {status, status.success? ? output.to_s : "#{error}#{output}"}
     end
 
-    protected def git!(args : Array(String), user : Fluence::User? = nil) : String
-      status, output = git args, user: user
+    protected def git!(args : Array(String), user : Fluence::User? = nil, input : IO = IO::Memory.new) : String
+      status, output = git args, user: user, input: input
       raise Error.new "git #{args.first?} failed: #{output}" unless status.success?
       output
     end
@@ -164,14 +213,22 @@ module Fluence
       # A path that is gone and was never committed (a file created directly
       # on disk, then renamed or deleted in the wiki) is unknown to git,
       # which would refuse it.
-      tracked = git!(["ls-files", "-z", "--"] + paths).split('\0', remove_empty: true).to_set
+      tracked = paths.each_slice(PATHS_AT_ONCE).flat_map do |slice|
+        git!(["ls-files", "-z", "--"] + slice).split('\0', remove_empty: true)
+      end.to_set
       paths = paths.select { |path| tracked.includes?(path) || exists?(path) }
       return if paths.empty?
       # Forced, as a .gitignore must not stop the wiki from saving.
-      git! ["add", "--force", "--"] + paths
+      paths.each_slice(PATHS_AT_ONCE) { |slice| git! ["add", "--force", "--"] + slice }
       # A no-op edit leaves nothing to commit; that is not an error.
-      return if git!(["status", "--porcelain", "--"] + paths).empty?
-      git! ["commit", "--no-gpg-sign", "-m", message, "--"] + paths, user: user
+      return if paths.each_slice(PATHS_AT_ONCE).all? { |slice| git!(["status", "--porcelain", "--"] + slice).empty? }
+      file = ::File.tempfile "fluence-message", &.print(message)
+      begin
+        git! ["commit", "--no-gpg-sign", "-F", file.path, "--pathspec-from-file=-", "--pathspec-file-nul"],
+          user: user, input: IO::Memory.new(paths.join('\0'))
+      ensure
+        file.delete
+      end
     end
 
     # Removes now-empty directories left behind under the data root.
