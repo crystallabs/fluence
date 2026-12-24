@@ -162,7 +162,7 @@ class PagesController < ApplicationController
 
           page.rename! current_user, new_name, !!params.body["input-page-overwrite"]?, intlinks: !!params.body["input-page-intlinks"]?
           flash["success success-#{old_name}"] = "Page '#{old_name}' has been renamed to '#{page.name}'"
-        rescue e : Fluence::Page::AlreadyExists | Fluence::Error409 | Fluence::Error403
+        rescue e : Fluence::Page::AlreadyExists | Fluence::Error
           flash["danger danger-#{page.name}"] = e.to_s
           redirect_to old_url
           return
@@ -231,7 +231,7 @@ class PagesController < ApplicationController
   # (text) content; each result is subject to the requester's read ACL.
   def search
     acl_permit! :read
-    query = params.query["q"]?.to_s.strip
+    query = params.query["q"]?.to_s.delete('\0').strip
     results = [] of Fluence::Page
     media_results = [] of Fluence::Media
     unless query.empty?

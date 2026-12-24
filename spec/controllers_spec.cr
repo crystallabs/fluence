@@ -1207,3 +1207,27 @@ describe "page menu ids" do
     ids.uniq.size.should eq ids.size
   end
 end
+
+describe "invalid requests" do
+  it "are answered with an error of the client rather than an internal one" do
+    with_each_storage do |_, _|
+      client = SpecClient.login "editor", "sekrit123"
+      Fluence::Media.new("home/a.txt").write SPEC_USER, "A"
+
+      client.get("/media/home").status_code.should eq 404
+      client.get("/media/").status_code.should eq 403
+      client.post("/pages/", {"body" => "x"}).status_code.should eq 403
+      client.get("/pages/search?q=%00a").status_code.should eq 200
+
+      response = client.post "/pages/missing", {"rename" => "rename", "input-page-name" => "x"}
+      response.headers["Location"].should eq "/pages/missing"
+      response = client.post "/media/home/none.txt", {"rename" => "rename", "input-page-name" => "x"}
+      response.headers["Location"].should eq "/media/home/none.txt"
+
+      # A name without a single usable character is no name.
+      client.post "/pages/named", {"body" => "# Named\n"}
+      client.post "/pages/named", {"rename" => "rename", "input-page-name" => "/"}
+      Fluence::Page.new("named").exists?.should be_true
+    end
+  end
+end

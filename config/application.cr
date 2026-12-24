@@ -32,6 +32,16 @@ before_all do |env|
   env.response.headers["Content-Security-Policy"] = "frame-ancestors 'none'"
 end
 
+# Errors that reach here are answered with their status rather than as an
+# internal error (500).
+{% for status in [403, 404, 409] %}
+  error Fluence::Error{{ status }} do |env, err|
+    env.response.status_code = {{ status }}
+    env.response.content_type = "text/plain; charset=utf-8"
+    err.message.to_s
+  end
+{% end %}
+
 # Every state-changing request must carry the session's CSRF token (see
 # `Fluence::CSRF`); forms include it as a hidden field, base.js sends it
 # in a header.

@@ -17,6 +17,7 @@ class Fluence::Page < Fluence::File
 
   def initialize(name : String)
     name = Page.sanitize(name).strip "/"
+    raise Error403.new "The page name is empty" if name.empty?
     title = ::File.basename name
     super("pages/#{name}.md", name, "#{Fluence::OPTIONS.pages_prefix}/#{name}", title)
 

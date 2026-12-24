@@ -66,7 +66,7 @@ class MediaController < ApplicationController
 
         main_page.rename! current_user, new_main_name, !!params.body["input-page-overwrite"]?
         flash["success success-#{old_name}"] = "Media #{old_name} has been renamed to #{main_page.name}"
-      rescue e : Fluence::Media::AlreadyExists | Fluence::Error409 | Fluence::Error403
+      rescue e : Fluence::Media::AlreadyExists | Fluence::Error
         flash["danger danger-#{main_page.name}"] = e.to_s
         redirect_to old_url
         return
@@ -204,7 +204,7 @@ class MediaController < ApplicationController
   private def store_upload(media : Fluence::Media, content : IO) : String?
     media.write current_user, content
     nil
-  rescue e : Fluence::Error403 | Fluence::Error409
+  rescue e : Fluence::Error
     e.message
   end
 
