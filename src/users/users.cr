@@ -119,7 +119,8 @@ class Fluence::Users < Lockable
   #
   # Finds a user by its name and check the password.
   #
-  # Returns nil if it fails
+  # Returns nil if it fails, also for a password bcrypt does not accept
+  # (longer than 71 bytes)
   def auth?(name : String, password : String) : User?
     user = find?(name)
     if user.try do |found|
@@ -127,6 +128,8 @@ class Fluence::Users < Lockable
        end
       user
     end
+  rescue Crypto::Bcrypt::Error
+    nil
   end
 
   # Finds a user by its name and checks the login token, comparing in
@@ -156,6 +159,7 @@ class Fluence::Users < Lockable
   # Registers a new user by create a new `User` with `name`, `password` and `groups`
   # and then update the file with the new list of users.
   def register!(name : String, password : String, groups : Array(String) = %w[user])
+    raise User::Invalid.new "The password cannot be empty" if password.empty?
     user = User.new(name, password, groups).encrypt!
     transaction! do |users|
       users.add user

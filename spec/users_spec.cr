@@ -121,3 +121,19 @@ describe Fluence::User do
     Fluence::User.new("admin", "password").name.should eq "admin"
   end
 end
+
+describe Fluence::Users do
+  it "fails a login with an overlong password instead of raising" do
+    users = Fluence::Users.new File.tempname("fluence-spec-users")
+    users.register! "alice", "pw"
+    users.auth?("alice", "x" * 100).should be_nil
+    users.auth?("alice", "").should be_nil
+    users.auth?("alice", "pw").should_not be_nil
+  end
+
+  it "does not register a user with an empty password" do
+    users = Fluence::Users.new File.tempname("fluence-spec-users")
+    expect_raises(Fluence::User::Invalid) { users.register! "alice", "" }
+    users.load!.list.should be_empty
+  end
+end
