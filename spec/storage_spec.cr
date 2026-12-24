@@ -576,3 +576,14 @@ describe "content search" do
     end
   end
 end
+
+describe "files covered by a .gitignore" do
+  it "are found and have titles in a working tree too" do
+    with_each_storage do |storage, _|
+      storage.write ".gitignore", "build/\n", SPEC_USER, "m"
+      Fluence::Page.new("build/howto").update! SPEC_USER, "# How To\n\nneedle\n"
+      Fluence::PAGES.search("needle").should eq %w[build/howto]
+      Fluence::PAGES.titles["build/howto"].should eq "How To"
+    end
+  end
+end

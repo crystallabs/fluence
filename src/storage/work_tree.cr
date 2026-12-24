@@ -120,7 +120,7 @@ module Fluence
     end
 
     def search(query : String, prefix : String) : Array(String)
-      status, output = git GREP + ["-i", "-l", "--untracked", "--fixed-strings", "-e", query, "--", prefix], env: GREP_ENV
+      status, output = git GREP + ["-i", "-l", "--untracked", "--no-exclude-standard", "--fixed-strings", "-e", query, "--", prefix], env: GREP_ENV
       return [] of String unless status.success?
       output.split('\0', remove_empty: true)
     end
@@ -128,7 +128,7 @@ module Fluence
     def headings(prefix : String) : Hash(String, String)
       ret = {} of String => String
       # -z prints the path verbatim (non-ASCII names are not quoted), NUL-terminated.
-      status, output = git GREP + ["-m1", "--untracked", "--basic-regexp", "-e", "^# ", "--", prefix]
+      status, output = git GREP + ["-m1", "--untracked", "--no-exclude-standard", "--basic-regexp", "-e", "^# ", "--", prefix]
       return ret unless status.success?
       output.each_line do |line|
         path, sep, text = line.partition('\0')
