@@ -182,9 +182,11 @@ Fluence.deleteAttachment = function(button, name) {
 	})
 		.then(function(response) { return response.json(); })
 		.then(function(result) {
-			if (result.success)
+			if (result.success) {
 				row.remove();
-			else
+				var none = document.getElementById("no-attachments");
+				if (none) none.hidden = document.getElementById("attachments").children.length > 0;
+			} else
 				Fluence.markRowFailed(row, result.error);
 		})
 		.catch(function(error) { Fluence.markRowFailed(row, String(error)); });
@@ -222,7 +224,11 @@ Fluence.upload = function(form) {
 
 // A successfully uploaded attachment: link plus a Delete button,
 // matching the server-rendered rows in views/pages/show.slang.
+// A file uploaded again takes the place of its earlier row.
 Fluence.attachmentRow = function(name, url) {
+	document.querySelectorAll("#attachments a").forEach(function(link) {
+		if (link.getAttribute("href") === url) link.closest("li").remove();
+	});
 	var row = Fluence.appendAttachment(name, "");
 	row.querySelector("a").href = url;
 
