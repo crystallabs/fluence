@@ -1364,3 +1364,19 @@ describe "admin pages" do
     end
   end
 end
+
+describe "several requests with the same remember-me token" do
+  it "leave the browser logged in" do
+    client = SpecClient.login "tabs", "sekrit123"
+    client.jar.delete "session_id"
+    presented = client.jar["user.token"].value
+
+    client.get("/users/settings").status_code.should eq 200
+    late = SpecClient.new
+    late.jar << HTTP::Cookie.new("user.name", "tabs")
+    late.jar << HTTP::Cookie.new("user.token", presented)
+    response = late.get "/sitemap"
+    response.body.should_not contain "Logged in as"
+    response.cookies["user.token"]?.should be_nil
+  end
+end

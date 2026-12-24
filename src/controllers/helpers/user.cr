@@ -28,9 +28,11 @@ module Fluence::Helpers::User
           start_session_for user
           set_login_cookies_for(user.name, replacing: token.value)
         else
+          # The cookies are not deleted: when a browser sends several
+          # requests at once (reopening its tabs), the first one replaces
+          # the token, and the others, carrying the old one, would delete
+          # the new cookie and log the browser out.
           Log.debug { "Invalid cookies credentials" }
-          delete_cookie "user.name"
-          delete_cookie "user.token"
         end
       end
     end
