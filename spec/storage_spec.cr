@@ -438,3 +438,36 @@ describe Fluence::Storage do
     end
   end
 end
+
+describe Fluence::Storage::WorkTree do
+  it "lists hidden files, in a root whose name looks like a pattern" do
+    base = File.tempname("fluence-spec-[x]*")
+    begin
+      storage = Fluence::Storage::WorkTree.init base
+      storage.write "media/p/.hidden", "h", SPEC_USER, "m"
+      storage.write "media/p/a.txt", "a", SPEC_USER, "m"
+      storage.list("media").should eq ["media/p/.hidden", "media/p/a.txt"]
+      storage.list("media/p/").should eq ["media/p/.hidden", "media/p/a.txt"]
+    ensure
+      FileUtils.rm_rf base
+    end
+  end
+
+  it "saves files that a .gitignore covers, and reports impossible paths" do
+    with_worktree do |storage, root|
+      File.write File.join(root, ".gitignore"), "*.pdf\n"
+      storage.write "media/p/a.pdf", "a", SPEC_USER, "upload a"
+      git_log(storage).should contain "upload a"
+      expect_raises(Fluence::Error, /Cannot write/) { storage.write "media/p/a.pdf/b.txt", "b", SPEC_USER, "m" }
+    end
+  end
+end
+
+describe Fluence::File do
+  it "refuses names git reserves" do
+    {".git/config", "p/.GIT/hooks/x"}.each do |name|
+      expect_raises(Fluence::Error403) { Fluence::Media.new name }
+    end
+    Fluence::Media.new("p/.gitignore").name.should eq "p/.gitignore"
+  end
+end

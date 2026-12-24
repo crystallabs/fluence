@@ -38,22 +38,39 @@ module Fluence
     end
 
     def list(prefix : String) : Array(String)
-      dir = abs(prefix)
-      return [] of String unless ::Dir.exists? dir
-      ::Dir.glob(::File.join(dir, "**", "*"))
-        .select { |file| ::File.file?(file) && inside?(file) }
-        .map(&.lchop(@root).lchop("/"))
-        .sort!
+      files = [] of String
+      prefix = prefix.chomp '/'
+      collect prefix, files if ::Dir.exists?(abs(prefix)) && inside?(abs(prefix))
+      files.sort!
+    end
+
+    # Adds the files below directory *dir* to *into*, hidden ones included,
+    # without entering directories through symbolic links.
+    private def collect(dir : String, into : Array(String))
+      ::Dir.each_child(abs(dir)) do |name|
+        next if name == ".git"
+        path = "#{dir}/#{name}"
+        next unless info = ::File.info?(abs(path), follow_symlinks: false)
+        if info.directory?
+          collect path, into
+        elsif info.file? || exists?(path)
+          into << path
+        end
+      end
     end
 
     def write(path : String, content : String | IO, user : Fluence::User, message : String)
       @lock.synchronize do
         file = abs(path)
         check_writable! path
-        ::Dir.mkdir_p ::File.dirname(file)
-        case content
-        in String then ::File.write file, content
-        in IO     then ::File.open(file, "w") { |io| IO.copy content, io }
+        begin
+          ::Dir.mkdir_p ::File.dirname(file)
+          case content
+          in String then ::File.write file, content
+          in IO     then ::File.open(file, "w") { |io| IO.copy content, io }
+          end
+        rescue err : ::File::Error
+          raise Error.new "Cannot write #{path}: #{err.os_error.try(&.message) || err.message}"
         end
         commit [path], user, message
       end
@@ -147,7 +164,8 @@ module Fluence
       tracked = git!(["ls-files", "-z", "--"] + paths).split('\0', remove_empty: true).to_set
       paths = paths.select { |path| tracked.includes?(path) || exists?(path) }
       return if paths.empty?
-      git! ["add", "--"] + paths
+      # Forced, as a .gitignore must not stop the wiki from saving.
+      git! ["add", "--force", "--"] + paths
       # A no-op edit leaves nothing to commit; that is not an error.
       return if git!(["status", "--porcelain", "--"] + paths).empty?
       git! ["commit", "--no-gpg-sign", "-m", message, "--"] + paths, user: user

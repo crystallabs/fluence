@@ -58,6 +58,10 @@ abstract class Fluence::File
     unless normalized == path && path.starts_with?(prefix) && path.size > prefix.size
       raise Error403.new "Out of chroot (#{path} on #{prefix})"
     end
+    # Git refuses such paths, but only after a working tree has the file.
+    if path.split('/').any? &.compare(".git", case_insensitive: true).zero?
+      raise Error403.new "Reserved name: #{path}"
+    end
   end
 
   # Reads the content.
