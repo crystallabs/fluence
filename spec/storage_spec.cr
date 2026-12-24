@@ -356,3 +356,24 @@ describe Fluence::Storage::WorkTree do
     end
   end
 end
+
+describe Fluence::Storage do
+  it "does not depend on the git configuration of the host" do
+    config = File.tempname("fluence-spec-gitconfig")
+    File.write config, "[grep]\nlineNumber = true\ncolumn = true\npatternType = fixed\n[color]\nui = always\n[diff]\nexternal = false\n"
+    ENV["GIT_CONFIG_GLOBAL"] = config
+    begin
+      with_each_storage do |storage, _|
+        storage.write "pages/a.md", "# Title\n", SPEC_USER, "create a"
+        storage.headings("pages").should eq({"pages/a.md" => "Title"})
+        storage.search("title", "pages").should eq ["pages/a.md"]
+        commit = storage.log("pages/a.md")[0]
+        commit.path.should eq "pages/a.md"
+        storage.diff("pages/a.md", commit.oid).lines.should contain "+# Title"
+      end
+    ensure
+      ENV.delete "GIT_CONFIG_GLOBAL"
+      File.delete? config
+    end
+  end
+end

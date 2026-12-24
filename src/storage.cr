@@ -135,10 +135,15 @@ module Fluence
     # repository itself, or the root of the working tree.
     abstract def git_directory : String
 
+    # `git grep` options common to `#search` and `#headings`: NUL-terminated
+    # paths, no binary files, and an output format that the git
+    # configuration of the host (grep.lineNumber, color.ui...) cannot change.
+    GREP = ["grep", "-I", "-z", "--no-color", "--no-line-number", "--no-column"]
+
     # Arguments for `git log` listing the history of *path* up to *rev*
     # (default: HEAD).
     protected def log_args(path : String, limit : Int32, rev : String? = nil) : Array(String)
-      args = ["log", "-z", "--follow", "--name-only", "--format=#{LOG_FORMAT}"]
+      args = ["log", "-z", "--follow", "--name-only", "--no-color", "--no-show-signature", "--format=#{LOG_FORMAT}"]
       args << "--max-count=#{limit}" if limit > 0
       args << rev if rev
       args + ["--", path]
@@ -162,7 +167,7 @@ module Fluence
     # Arguments showing the diff commit *rev* made to *path*; a root commit
     # is compared against the empty tree, a merge against its first parent.
     protected def diff_args(path : String, rev : String) : Array(String)
-      ["show", "--format=", "--no-color", "--diff-merges=first-parent", rev, "--", path]
+      ["show", "--format=", "--no-color", "--no-ext-diff", "--no-show-signature", "--diff-merges=first-parent", rev, "--", path]
     end
 
     protected def check_rev!(rev : String)
@@ -171,11 +176,13 @@ module Fluence
 
     # Environment for git commands: pins the committer identity so no host
     # or repository git configuration is required, and sets the author to
-    # the acting wiki user.
+    # the acting wiki user. Paths are always meant literally, never as
+    # glob patterns.
     protected def git_env(user : Fluence::User? = nil) : Hash(String, String)
       env = {
-        "GIT_COMMITTER_NAME"  => COMMITTER[:name],
-        "GIT_COMMITTER_EMAIL" => COMMITTER[:email],
+        "GIT_COMMITTER_NAME"    => COMMITTER[:name],
+        "GIT_COMMITTER_EMAIL"   => COMMITTER[:email],
+        "GIT_LITERAL_PATHSPECS" => "1",
       }
       if user
         env["GIT_AUTHOR_NAME"] = user.name

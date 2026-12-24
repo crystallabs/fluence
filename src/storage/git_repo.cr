@@ -145,8 +145,7 @@ module Fluence
 
     def search(query : String, prefix : String) : Array(String)
       rev = read_rev || return [] of String
-      status, output = git ["grep", "-I", "-i", "-l", "-z", "--fixed-strings",
-                            "-e", query, rev, "--", prefix]
+      status, output = git GREP + ["-i", "-l", "--fixed-strings", "-e", query, rev, "--", prefix]
       return [] of String unless status.success?
       output.split('\0', remove_empty: true).map &.lchop("#{rev}:")
     end
@@ -155,7 +154,7 @@ module Fluence
       ret = {} of String => String
       rev = read_rev || return ret
       # -z prints the path verbatim (non-ASCII names are not quoted), NUL-terminated.
-      status, output = git ["grep", "-I", "-m1", "-z", "-e", "^# ", rev, "--", prefix]
+      status, output = git GREP + ["-m1", "--basic-regexp", "-e", "^# ", rev, "--", prefix]
       return ret unless status.success?
       output.each_line do |line|
         path, sep, text = line.lchop("#{rev}:").partition('\0')
@@ -171,7 +170,7 @@ module Fluence
     # end up in page content or object ids).
     protected def git(args : Array(String), env : Hash(String, String)? = nil,
                       input : IO = IO::Memory.new) : {Process::Status, String}
-      full_env = {"GIT_DIR" => @repo}
+      full_env = {"GIT_DIR" => @repo, "GIT_LITERAL_PATHSPECS" => "1"}
       full_env.merge! env if env
       output, error = IO::Memory.new, IO::Memory.new
       status = Process.run("git", args, env: full_env, input: input,
