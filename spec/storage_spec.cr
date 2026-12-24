@@ -535,3 +535,35 @@ describe "the history of a page similar to another one" do
     end
   end
 end
+
+describe "a pushed file whose name is not UTF-8" do
+  it "is ignored" do
+    dir = File.tempname("fluence-spec-names")
+    storage = Fluence::Storage::GitRepo.init dir
+    Fluence::Storage.current = storage
+    begin
+      git = ->(args : Array(String), input : String) do
+        output = IO::Memory.new
+        env = {"GIT_DIR" => dir, "GIT_INDEX_FILE" => File.join(dir, "spec-index"), "GIT_AUTHOR_NAME" => "x", "GIT_AUTHOR_EMAIL" => "x",
+               "GIT_COMMITTER_NAME" => "x", "GIT_COMMITTER_EMAIL" => "x"}
+        Process.run("git", args, env: env, input: IO::Memory.new(input), output: output).success?.should be_true
+        output.to_s.strip
+      end
+      blob = git.call(%w[hash-object -w --stdin], "# Coffee")
+      names = ["pages/a.md", "pages/caf\xE9.md", "media/a/caf\xE9.png", "media/a/ok.png"]
+      git.call(%w[update-index -z --index-info], names.join { |name| "100644 #{blob}\t#{name}\0" })
+      git.call(["update-ref", "HEAD", git.call(["commit-tree", git.call(%w[write-tree], ""), "-m", "x"], "")], "")
+
+      Fluence::PAGES.names.should eq %w[a]
+      Fluence::MEDIA.names.should eq %w[a/ok.png]
+      client = SpecClient.login "editor", "sekrit123"
+      %w[/pages/a /sitemap /pages/search?q=coffee].each { |url| client.get(url).status_code.should eq 200 }
+      client.post "/pages/a", {"delete" => "delete", "input-page-name" => "a"}
+      storage.list("pages").should eq ["pages/caf\xE9.md"]
+      storage.list("media").should be_empty
+    ensure
+      Fluence::Storage.current = nil
+      FileUtils.rm_rf dir
+    end
+  end
+end

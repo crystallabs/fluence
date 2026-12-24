@@ -307,7 +307,7 @@ class PagesController < ApplicationController
   end
 
   private def attachment_urls(page) : Array(String)
-    page.attachment_paths.map { |path| "#{Fluence::OPTIONS.media_prefix}/#{path.lchop "media/"}" }
+    page.attachment_paths.map { |path| "#{Fluence::OPTIONS.media_prefix}/#{path.lchop("media/").scrub}" }
   end
 
   private def subtree_of(page)

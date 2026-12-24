@@ -205,6 +205,6 @@ abstract class Fluence::File
   # repository by other means (a `git push`) under any other name cannot
   # be, so it is left out of listings rather than shown as unreachable.
   def self.canonical_name?(name : String) : Bool
-    !name.empty? && !name.starts_with?('/') && !name.ends_with?('/') && title_to_slug(name) == name
+    name.valid_encoding? && !name.empty? && !name.starts_with?('/') && !name.ends_with?('/') && title_to_slug(name) == name
   end
 end
