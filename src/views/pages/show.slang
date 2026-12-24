@@ -106,7 +106,7 @@
                   input.form-check-input type="checkbox" id="input-page-overwrite" name="input-page-overwrite"
                   label.form-check-label for="input-page-overwrite" Overwrite existing page
                 .d-flex.gap-2.mt-2
-                  button.btn.btn-sm.btn-warning.flex-fill name="rename" type="submit" value="rename" Rename
+                  button.btn.btn-sm.btn-warning.flex-fill name="rename" type="submit" value="rename" onclick="return Fluence.editor.confirmRename()" Rename
                   button.btn.btn-sm.btn-danger.flex-fill name="delete" type="submit" value="delete" onclick="return confirm('Really delete page `#{page.name}`?')" Delete
         section#page-permissions
           h6.section-title Page Permissions

@@ -125,6 +125,13 @@ Fluence.editor.discardDraft = function() {
 	location.replace(location.pathname + "?edit");
 }
 
+// Renaming does not save the page. Unsaved changes would stay behind, as a
+// draft under the old name.
+Fluence.editor.confirmRename = function() {
+	return editor.value() === Fluence.editor.saved ||
+		confirm("The page has unsaved changes, which would be left behind under the old name. Rename it anyway?");
+}
+
 // "Save and continue": saves over fetch and keeps editing, with cursor,
 // scroll position, and mode intact. The server answers JSON when asked
 // for it. Returns false so the button does not submit the form (without
