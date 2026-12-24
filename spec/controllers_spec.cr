@@ -1654,3 +1654,19 @@ describe "updating links on rename" do
     end
   end
 end
+
+describe "a session that was ended" do
+  it "is followed by one in which logging in works" do
+    with_each_storage do |_, _|
+      client = SpecClient.login "editor", "sekrit123"
+      Fluence::USERS.transaction!(&.[]("editor").change_password!("changed1"))
+      page = client.get("/users/login").body
+      token = page.match!(/name="authenticity_token" value="([^"]+)"/)[1]
+      form = {"username" => "editor", "password" => "changed1", Fluence::CSRF::PARAMETER => token}
+      client.post("/users/login", form, csrf: false).status_code.should eq 302
+      client.get("/users/settings").status_code.should eq 200
+    ensure
+      Fluence::USERS.transaction!(&.delete("editor"))
+    end
+  end
+end

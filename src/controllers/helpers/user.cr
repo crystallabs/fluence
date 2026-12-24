@@ -87,7 +87,9 @@ module Fluence::Helpers::User
     if name = user_signed_in?
       user = Fluence::USERS.find? name
       return user if user && session.string?("user.password_id") == user.password_id
-      session.destroy
+      # Not just destroyed: the page shown now may have a form, and a message.
+      flash
+      session.reset
       delete_login_cookies
     end
     Fluence::USERS.default || raise "No default user configured"
