@@ -18,9 +18,10 @@ module Fluence::Helpers::Page
       "#{@url_prefix}/#{@name}"
     end
 
-    # Id of the collapsible element holding the children.
+    # Id of the collapsible element holding the children, unique per name
+    # (page names contain no "_").
     def dom_id : String
-      "tree-" + @name.gsub(/[^A-Za-z0-9]+/, "-")
+      "tree-" + @name.gsub('/', '_')
     end
   end
 

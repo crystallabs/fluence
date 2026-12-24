@@ -729,7 +729,7 @@ describe "page menu over HTTP" do
       body = SpecClient.new.get("/pages/docs/guide").body
       body.should contain %(<a class="tree-link active" href="/pages/docs/guide">Guide</a>)
       body.should contain %(<div class="collapse show" id="tree-docs">)
-      body.should contain %(<div class="collapse show" id="tree-docs-guide">)
+      body.should contain %(<div class="collapse show" id="tree-docs_guide">)
       body.should contain %(<div class="collapse" id="tree-other">)
       body.should contain %(<a class="tree-link text-body-secondary" href="/pages/other">other</a>)
       body.should contain %(href="/pages/docs" title="Previous: Docs">)
@@ -1198,5 +1198,12 @@ describe "diff rendering" do
       body.should contain %(<span class="diff-add">+++ y</span>)
       body.should contain %(<span class="diff-meta">--- a/pages/rule.md</span>)
     end
+  end
+end
+
+describe "page menu ids" do
+  it "differ for every branch" do
+    ids = %w[a/b a-b straße strase é ü].map { |name| Fluence::Helpers::Page::TreeNode.new(name, name, true).dom_id }
+    ids.uniq.size.should eq ids.size
   end
 end
