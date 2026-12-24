@@ -156,7 +156,7 @@ module Fluence
 
     def search(query : String, prefix : String) : Array(String)
       rev = read_rev || return [] of String
-      status, output = git GREP + ["-i", "-l", "--fixed-strings", "-e", query, rev, "--", prefix]
+      status, output = git GREP + ["-i", "-l", "--fixed-strings", "-e", query, rev, "--", prefix], env: GREP_ENV
       return [] of String unless status.success?
       output.split('\0', remove_empty: true).map &.lchop("#{rev}:")
     end

@@ -120,7 +120,7 @@ module Fluence
     end
 
     def search(query : String, prefix : String) : Array(String)
-      status, output = git GREP + ["-i", "-l", "--untracked", "--fixed-strings", "-e", query, "--", prefix]
+      status, output = git GREP + ["-i", "-l", "--untracked", "--fixed-strings", "-e", query, "--", prefix], env: GREP_ENV
       return [] of String unless status.success?
       output.split('\0', remove_empty: true)
     end
@@ -142,9 +142,12 @@ module Fluence
     # Runs git in the working tree; returns the status and its output.
     # Error output is included only on failure (a warning on stderr must not
     # end up in page content or paths).
-    protected def git(args : Array(String), user : Fluence::User? = nil) : {Process::Status, String}
+    protected def git(args : Array(String), user : Fluence::User? = nil,
+                      env : Hash(String, String)? = nil) : {Process::Status, String}
+      full_env = git_env user
+      full_env.merge! env if env
       output, error = IO::Memory.new, IO::Memory.new
-      status = Process.run("git", args, env: git_env(user), chdir: @root,
+      status = Process.run("git", args, env: full_env, chdir: @root,
         output: output, error: error)
       {status, status.success? ? output.to_s : "#{error}#{output}"}
     end

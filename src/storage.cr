@@ -160,6 +160,13 @@ module Fluence
     # repository itself, or the root of the working tree.
     abstract def git_directory : String
 
+    # Environment for `git grep`. Without a UTF-8 locale, as in many
+    # containers, git ignores the case of ASCII letters only.
+    GREP_ENV = begin
+      locale = {"LC_ALL", "LC_CTYPE", "LANG"}.each.compact_map { |name| ENV[name]?.presence }.first?
+      locale.to_s.matches?(/utf-?8/i) ? {} of String => String : {"LC_ALL" => "C.UTF-8"}
+    end
+
     # `git grep` options common to `#search` and `#headings`: NUL-terminated
     # paths, no binary files, and an output format that the git
     # configuration of the host (grep.lineNumber, color.ui...) cannot change.

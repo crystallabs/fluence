@@ -567,3 +567,12 @@ describe "a pushed file whose name is not UTF-8" do
     end
   end
 end
+
+describe "content search" do
+  it "ignores the case of all letters" do
+    with_each_storage do |_, _|
+      Fluence::Page.new("tea").update! SPEC_USER, "# Tea\n\nČaj i Šećer\n"
+      Fluence::PAGES.search("čAJ I šEĆER").should eq %w[tea]
+    end
+  end
+end
