@@ -72,7 +72,7 @@ describe Fluence::Page do
 
       log = storage.log("pages/docs/handbook.md")
       log.map(&.subject).should eq ["Update page docs/handbook", "Rename page docs/guide -> docs/handbook", "Create page docs/guide"]
-      log[0].body.should eq "Rewrite attachment links after renaming page docs/guide -> docs/handbook"
+      log[0].body.should eq "Rewrite the page's own links after renaming page docs/guide -> docs/handbook"
       log[1].body.should contain "media/docs/guide/shot.png -> media/docs/handbook/shot.png"
       storage.log("media/docs/handbook/shot.png")[0].subject.should eq "Rename page docs/guide -> docs/handbook"
       storage.log("pages/linker.md")[0].body.should eq "Update links after renaming page docs/guide -> docs/handbook"
@@ -147,5 +147,31 @@ describe Fluence::Page::Lines do
     code.call("~~~ sh\n```\n~~~\ntext\n").should eq [true, true, true, false]
     code.call("````\n```\n````\r\ntext\n").should eq [true, true, true, false]
     code.call("  ```\n``` sh\n  ```\ntext\n").should eq [true, true, true, false]
+  end
+end
+
+describe Fluence::Page do
+  it "keeps its relative links and links to itself working on rename" do
+    with_each_storage do
+      page = Fluence::Page.new("docs/a").update! SPEC_USER, "[b](b?edit#x) [up](../home) [me](/pages/docs/a#top) [abs](/pages/docs/b)\n"
+      page.rename! SPEC_USER, "docs/c"
+      page.read.should eq "[b](b?edit#x) [up](../home) [me](/pages/docs/c#top) [abs](/pages/docs/b)\n"
+      page.rename! SPEC_USER, "other/deep/c"
+      page.read.should eq "[b](/pages/docs/b?edit#x) [up](/pages/home) [me](/pages/other/deep/c#top) [abs](/pages/docs/b)\n"
+    end
+  end
+
+  it "keeps the links within a subtree renamed as a whole" do
+    with_each_storage do
+      Fluence::Page.new("t").update! SPEC_USER, "[a](t/a) [abs](/pages/t/b)\n"
+      Fluence::Page.new("t/a").update! SPEC_USER, "[b](b) [top](../t) [out](../out)\n"
+      Fluence::Page.new("t/b").update! SPEC_USER, "# B\n"
+      client = SpecClient.login "editor", "sekrit123"
+      client.post "/pages/t", {"rename" => "rename", "input-page-name" => "x/T2", "input-page-subtree" => "on"}
+
+      Fluence::PAGES.names.should eq %w[x/t2 x/t2/a x/t2/b]
+      Fluence::Page.new("x/t2").read.should eq "[a](/pages/x/t2/a) [abs](/pages/x/t2/b)\n"
+      Fluence::Page.new("x/t2/a").read.should eq "[b](b) [top](/pages/x/t2) [out](/pages/out)\n"
+    end
   end
 end

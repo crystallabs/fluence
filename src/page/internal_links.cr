@@ -31,14 +31,37 @@ class Fluence::Page < Fluence::File
       pos = 0
       each_link(content, context_name) do |target_start, target_end, name|
         next unless name == old_name
-        target = content[target_start...target_end]
-        suffix = (i = target.index /[?#]/) ? target[i..] : ""
-        result << content[pos...target_start] << new_url << suffix
+        result << content[pos...target_start] << new_url << suffix(content[target_start...target_end])
         pos = target_end
       end
       return content if pos == 0
       result << content[pos..]
       result.to_s
+    end
+
+    # Rewrites the links of a page renamed from *old_context* to
+    # *new_context* so that they lead where they did before: relative ones
+    # resolve against another directory now. The block maps the name of a
+    # linked page to the one it has after the rename. Links that need no
+    # change are left as they are. Returns the updated content.
+    def self.rewrite_moved(content : String, old_context : String, new_context : String, & : String -> String) : String
+      result = String::Builder.new content.bytesize
+      pos = 0
+      each_target(content, LINK) do |target_start, target_end, target|
+        next unless name = resolve target, old_context
+        name = yield name
+        next if name == resolve target, new_context
+        result << content[pos...target_start] << Fluence::OPTIONS.pages_prefix << '/' << name << suffix(target)
+        pos = target_end
+      end
+      return content if pos == 0
+      result << content[pos..]
+      result.to_s
+    end
+
+    # The ?query and #fragment of a link *target*.
+    private def self.suffix(target : String) : String
+      (i = target.index /[?#]/) ? target[i..] : ""
     end
 
     # Rewrites link and image targets starting with *old_prefix* followed

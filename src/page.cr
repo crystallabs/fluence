@@ -136,10 +136,12 @@ class Fluence::Page < Fluence::File
   end
 
   # Renames the page (with its attachments), updates self, and returns
-  # self. Links to the moved attachments are rewritten in the page itself;
-  # with *intlinks*, links pointing at the old page name (and at its
-  # attachments) are rewritten in all other pages too.
-  def rename!(user : Fluence::User, new_name, overwrite = false, intlinks = false)
+  # self. In the page itself, links to the moved attachments, to itself, and
+  # relative ones are rewritten to keep working; with *intlinks*, links
+  # pointing at the old page name (and at its attachments) are rewritten in
+  # all other pages too. When the rename is part of that of a whole subtree,
+  # *subtree* holds the old and new name of its top page.
+  def rename!(user : Fluence::User, new_name, overwrite = false, intlinks = false, subtree : {String, String}? = nil)
     old_name = @name
     # Attachments of subpages do not move, so links to them stay as well.
     keep = subpage_names.map { |name| media_url_for name }
@@ -148,7 +150,7 @@ class Fluence::Page < Fluence::File
     @name = new_page.name
     @url = new_page.url
 
-    rewrite_attachment_links user, old_name, self, keep
+    rewrite_own_links user, old_name, keep, subtree || {old_name, @name}, !subtree.nil?
     update_links user, old_name, keep if intlinks
     process!
 
@@ -160,14 +162,23 @@ class Fluence::Page < Fluence::File
     "#{Fluence::OPTIONS.media_prefix}/#{name}"
   end
 
-  # Rewrites links to attachments of the page formerly named *old_name*
-  # in *page* to their new location, except links under the *keep* URL
-  # prefixes (attachments of subpages). No-op when nothing changes.
-  private def rewrite_attachment_links(user : Fluence::User, old_name : String, page : Page, keep : Array(String))
-    content = page.read rescue return
+  # Rewrites this page's own links after its rename from *old_name*: those
+  # to its attachments, except under the *keep* URL prefixes (attachments
+  # of subpages), and those to pages, of which *moved* (or, if *below*,
+  # everything under it too) has a new name. No-op when nothing changes.
+  private def rewrite_own_links(user : Fluence::User, old_name : String, keep : Array(String),
+                                moved : {String, String}, below : Bool)
+    content = read rescue return
     updated = Page::InternalLinks.rewrite_prefix content, media_url_for(old_name), media_url_for(@name), except: keep
+    updated = Page::InternalLinks.rewrite_moved updated, old_name, @name do |name|
+      if name == moved[0] || (below && name.starts_with?("#{moved[0]}/"))
+        moved[1] + name.lchop(moved[0])
+      else
+        name
+      end
+    end
     return if updated == content
-    page.write user, updated, nil, "Rewrite attachment links after renaming page #{old_name} -> #{@name}"
+    write user, updated, nil, "Rewrite the page's own links after renaming page #{old_name} -> #{@name}"
   end
 
   # Rewrites markdown links resolving to *old_name*, and links to its
