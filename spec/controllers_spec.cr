@@ -1422,3 +1422,31 @@ describe "line ends of a page" do
     end
   end
 end
+
+describe "a settings form that is sent slowly" do
+  it "does not keep others from logging in" do
+    with_each_storage do |_, _|
+      client = SpecClient.login "editor", "sekrit123"
+      headers = HTTP::Headers{"Content-Type" => "application/x-www-form-urlencoded", Fluence::CSRF::HEADER => client.csrf_token}
+      client.jar.add_request_headers headers
+      reader, writer = IO.pipe
+      done = Channel(Nil).new 2
+      spawn do
+        request = HTTP::Request.new "POST", "/users/settings", headers, reader
+        SpecClient.handler.call HTTP::Server::Context.new(request, HTTP::Server::Response.new(IO::Memory.new))
+        done.send nil
+      end
+      Fiber.yield
+      spawn { SpecClient.login "other", "sekrit123"; done.send nil }
+      select
+      when done.receive
+      when timeout(5.seconds) then fail "the login waits for the settings form"
+      end
+
+      writer << "theme=dark"
+      writer.close
+      done.receive
+      Fluence::USERS.load!["editor"].settings.theme.should eq "dark"
+    end
+  end
+end

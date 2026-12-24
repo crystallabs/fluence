@@ -82,7 +82,11 @@ class UsersController < ApplicationController
     return unless signed_in!
     acl_permit! :read
     name = current_user.name
-    Fluence::USERS.transaction! { |users| users[name].settings.update! params.body }
+    # Read before locking the users: a client may take forever to send it.
+    fields = params.body
+    Fluence::USERS.transaction! do |users|
+      users[name].settings.update! fields
+    end
     flash["success"] = "Your settings have been saved."
     redirect_to "#{Fluence::OPTIONS.users_prefix}/settings"
   end
