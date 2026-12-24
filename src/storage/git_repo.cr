@@ -102,13 +102,18 @@ module Fluence
       output.split('\0', remove_empty: true).sort!
     end
 
-    def write(path : String, content : String | IO, user : Fluence::User, message : String)
+    def write(path : String, content : String | IO, user : Fluence::User, message : String, check : (String? ->)? = nil)
       @lock.synchronize do
         # Hash outside the retry: an IO body can only be read once, and the
         # blob is valid regardless of which commit it ends up in.
         blob = hash_object content
         retrying_conflict do
-          commit(user, message) do |index_env|
+          base = head
+          if check
+            repin base # if it raises, the caller will want to see what is there
+            check.call base ? read_files([path], base)[path]? : nil
+          end
+          commit(user, message, base) do |index_env|
             git! ["update-index", "--add", "--cacheinfo", "100644,#{blob},#{path}"], env: index_env
           end
         end

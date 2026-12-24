@@ -45,20 +45,40 @@ var editor;
 // opens in edit mode behind a notice offering to discard it. A draft equal
 // to the saved page is dropped silently, and no draft is kept until the
 // content is actually changed, so the notice appears only for real edits.
+//
+// The form's "base" is the version of the page being edited. The server does
+// not save over any other version, but shows this page again, with the text
+// that was not saved and a warning. That text is then a draft like any other.
 Fluence.editor.init = function(open_in_edit) {
-	var saved = Fluence.editor.saved = document.querySelector("#edit-page textarea").value;
+	var form = document.getElementById("edit-page");
+	var text = form.elements.body.value;
+	var conflict = !document.querySelector("div#conflict-notice").hidden;
+	var saved = Fluence.editor.saved = conflict ? null : text;
 	editor = new EasyMDE(Fluence.mde_options(true));
 	new MutationObserver(Fluence.editor.updateButtons)
 		.observe(editor.toolbar_div, { attributes: true, attributeFilter: ["class"] });
 	var draft = editor.options.autosave.foundSavedValue === true;
 	if (draft && editor.value() === saved)
 		draft = false;
-	if (!draft)
+	if (conflict) {
+		open_in_edit = true;
+		if (editor.value() !== text) editor.value(text);
+	} else if (!draft)
 		Fluence.editor.dropDraft();
 	else {
 		open_in_edit = true;
 		document.getElementById("draft-notice").hidden = false;
+		var base = Fluence.editor.draftBase();
+		if (base && base !== form.elements.base.value) {
+			form.elements.base.value = base;
+			document.querySelector("span#draft-outdated").hidden = false;
+		}
 	}
+	// EasyMDE stores the text only.
+	editor.autosave = function() {
+		EasyMDE.prototype.autosave.call(editor);
+		Fluence.editor.draftBase(form.elements.base.value);
+	};
 	if (open_in_edit)
 		Fluence.editor.startEditing();
 	else {
@@ -68,13 +88,31 @@ Fluence.editor.init = function(open_in_edit) {
 		if (location.hash)
 			setTimeout(function() { location.replace(location.hash); }, 1);
 	}
-	var form = document.getElementById("edit-page");
 	// The save may fail (the session has expired, the server is down), so the
 	// draft stays, up to date, until the page opens with the same content.
-	form.addEventListener("submit", function() {
+	form.addEventListener("submit", function(event) {
 		if (editor.options.autosave.enabled) editor.autosave();
+		// "Save and continue" is about to change the base.
+		if (Fluence.editor.saving) {
+			event.preventDefault();
+			Fluence.editor.saving.then(function(saved) { if (saved) form.requestSubmit(event.submitter); });
+		}
 	});
 	form.classList.remove("invisible");
+}
+
+// The version of the page which the stored draft is based on. Sets it if
+// *base* is given, and removes it if that is null.
+Fluence.editor.draftBase = function(base) {
+	var key = "fluence_base_" + location.pathname;
+	try {
+		if (base === undefined) return localStorage.getItem(key);
+		if (base === null) localStorage.removeItem(key);
+		else localStorage.setItem(key, base);
+	} catch (error) {
+		// No storage, no drafts.
+	}
+	return null;
 }
 
 // Renders the page for view mode and the side-by-side preview. As long as
@@ -115,6 +153,7 @@ Fluence.editor.startEditing = function() {
 Fluence.editor.dropDraft = function() {
 	clearTimeout(editor._autosave_timeout);
 	editor.clearAutosavedValue();
+	Fluence.editor.draftBase(null);
 	var note = document.querySelector(".editor-statusbar .autosave");
 	if (note) note.textContent = "";
 }
@@ -136,31 +175,53 @@ Fluence.editor.confirmRename = function() {
 // scroll position, and mode intact. The server answers JSON when asked
 // for it. Returns false so the button does not submit the form (without
 // JavaScript the same button submits normally and the editor reopens).
+//
+// Fluence.editor.saving is a promise while this is going on: another save
+// has to wait for the version that the first one makes, and is dropped if
+// that fails, so that nobody saves again without having seen the reason.
 Fluence.editor.saveAndContinue = function(form) {
+	if (Fluence.editor.saving) {
+		Fluence.editor.saving.then(function(saved) { if (saved) Fluence.editor.saveAndContinue(form); });
+		return false;
+	}
+	var base = form.elements.base;
+	var conflict = document.querySelector("div#conflict-notice");
 	var summary = document.querySelector("input#input-summary");
 	var status = document.querySelector("span#save-status");
 	var sent = { body: editor.value(), summary: summary.value };
 	status.textContent = "Saving…";
-	fetch(form.action, {
+	Fluence.editor.saving = fetch(form.action, {
 		method: "POST",
 		headers: Fluence.postHeaders(),
-		body: new URLSearchParams({ "body": sent.body, "summary": sent.summary, "continue": "1" })
+		body: new URLSearchParams({ "body": sent.body, "summary": sent.summary, "base": base.value, "continue": "1" })
 	})
 		.then(Fluence.result)
 		.then(function(result) {
+			if (result.base) base.value = result.base;
+			conflict.hidden = !result.conflict;
 			if (result.success) {
 				// What was typed in the meantime is not saved yet.
 				if (editor.value() === sent.body) Fluence.editor.dropDraft();
+				else if (editor.options.autosave.enabled) editor.autosave();
 				if (Fluence.editor.saved !== sent.body) {
 					Fluence.editor.saved = sent.body;
 					document.querySelectorAll("template#page-html").forEach(function(page) { page.remove(); });
 				}
 				if (summary.value === sent.summary) summary.value = "";
 				status.textContent = "Saved " + new Date().toLocaleTimeString();
+			} else if (result.conflict) {
+				status.textContent = "Not saved";
+				conflict.querySelector("strong").textContent = result.error;
+				conflict.scrollIntoView({ block: "center" });
 			} else
 				status.textContent = "Not saved: " + (result.error || "unknown error");
+			return result.success;
 		})
-		.catch(function(error) { status.textContent = "Not saved: " + error; });
+		.catch(function(error) { status.textContent = "Not saved: " + error; })
+		.then(function(saved) {
+			Fluence.editor.saving = null;
+			return saved;
+		});
 	return false;
 }
 

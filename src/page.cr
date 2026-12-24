@@ -110,7 +110,7 @@ class Fluence::Page < Fluence::File
     end
   end
 
-  def write(user : Fluence::User, body, summary : String? = nil, details : String? = nil)
+  def write(user : Fluence::User, body, summary : String? = nil, details : String? = nil, base : String? = nil)
     check_reserved!
     super
   end

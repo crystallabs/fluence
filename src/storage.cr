@@ -97,7 +97,9 @@ module Fluence
     abstract def list(prefix : String) : Array(String)
 
     # Writes *content* to *path* and commits, attributing *user* as author.
-    abstract def write(path : String, content : String | IO, user : Fluence::User, message : String)
+    # *check* is called with the content that is about to be replaced (nil if
+    # there is none), and can raise to prevent that.
+    abstract def write(path : String, content : String | IO, user : Fluence::User, message : String, check : (String? ->)? = nil)
 
     # Deletes the file at *path* and commits.
     def delete(path : String, user : Fluence::User, message : String)

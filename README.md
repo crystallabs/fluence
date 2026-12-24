@@ -46,6 +46,8 @@ Whether a page opens in edit or preview mode is governed by the `open_*_in_edit`
 
 While editing, unsaved changes are kept as a draft in the browser (localStorage, per page) and restored on the next visit to the page, with a notice offering to discard them; saving the page clears the draft. "Save and continue" saves the page without leaving the editor, so long edits can be committed in steps. Nothing is written to the wiki repository until the page is saved.
 
+If somebody else has changed, renamed, or deleted the page since you began to edit it, saving does not replace their version: a warning tells who changed it and when, with your text still in the editor. Saving again then replaces the current version. This also holds for drafts from an earlier visit. Scripts that post a page are not checked, unless they send the version they started from (the `base` field of the edit form).
+
 ## Example
 
 Here is how it currently looks:

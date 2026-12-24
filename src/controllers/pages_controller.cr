@@ -69,16 +69,20 @@ class PagesController < ApplicationController
     nil
   end
 
-  private def show_show(page, media)
+  # *conflict* is a message to a user whose edit, *unsaved*, was refused
+  # because of somebody else's. The editor then shows theirs again.
+  private def show_show(page, media, conflict : String? = nil, unsaved : String? = nil)
     exists = !page.content.nil?
+    base = Fluence::File.version page.content
     body = page.content || ""
     body_html = Fluence::Markdown.to_html body
     last_commit = exists ? page.history(1).first? : nil
     writable = Fluence::ACL.permitted? current_user, page.url, Acl::Perm::Write
     body = page.default_content if writable && !exists
+    body = unsaved if unsaved
     open_in_edit = open_in_edit? page, exists
 
-    unless exists
+    unless exists || conflict
       flash["info"] = "The page '#{page.name}' does not exist yet."
       if writable
         flash["info"] += " You could create it by typing and saving new content."
@@ -178,19 +182,27 @@ class PagesController < ApplicationController
   # the client asks for it (Accept: application/json), as "Save & continue"
   # does; otherwise redirects to the page, reopening the editor when the
   # form was submitted with "continue".
+  #
+  # The editor also sends the version of the page it was opened with, as
+  # "base". If that is not the current one any more, nothing is saved, and
+  # the user gets a warning, and the current version as the new "base": saving
+  # once more then replaces it. Requests without a "base" always save.
   private def update_edit(page)
     action = page.exists? ? "updated" : "created"
     error = nil
+    # Browsers submit the text of a form with CRLF line ends.
+    body = params.body["body"].gsub("\r\n", "\n")
     begin
-      # Browsers submit the text of a form with CRLF line ends.
-      page.update! current_user, params.body["body"].gsub("\r\n", "\n"), params.body["summary"]?
+      page.update! current_user, body, params.body["summary"]?, params.body["base"]?
+    rescue Fluence::EditConflict
+      return edit_conflict page, body
     rescue err
       error = "Error: cannot update #{page.name}, #{err.message}"
     end
 
     if wants_json?
       @env.response.content_type = "application/json"
-      return (error ? {success: false, error: error} : {success: true, title: page.title}).to_json
+      return (error ? {success: false, error: error} : {success: true, title: page.title, base: Fluence::File.version(body)}).to_json
     end
     if error
       flash["danger"] = error
@@ -198,6 +210,29 @@ class PagesController < ApplicationController
       flash["success"] = %Q(Page '#{page.name}' has been #{action})
     end
     redirect_to params.body["continue"]? ? "#{page.url}?edit" : page.url
+  end
+
+  private def edit_conflict(page, unsaved : String)
+    page.process!
+    message = "This page has been #{page.content ? "changed" : "deleted or renamed"}#{last_change page} since you began to edit it."
+    if wants_json?
+      @env.response.content_type = "application/json"
+      return {success: false, error: message, conflict: true, base: Fluence::File.version(page.content)}.to_json
+    end
+    @env.response.status_code = 409
+    show_show page, Fluence::Media.new(page.name), message, unsaved
+  end
+
+  # Who made the last change of the page, and when, if it is in the history:
+  # in a working tree, files can be changed without a commit.
+  private def last_change(page) : String?
+    return unless commit = page.history(1).first?
+    content = begin
+      page.read_at commit
+    rescue Fluence::Error404
+      nil
+    end
+    " by #{commit.author} (#{commit.time.to_s "%Y-%m-%d %H:%M"})" if content == page.content
   end
 
   # get /sitemap

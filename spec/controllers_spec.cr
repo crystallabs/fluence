@@ -754,7 +754,7 @@ describe "save and continue over HTTP" do
       response = client.request "POST", "/pages/draft", headers,
         URI::Params.encode({"body" => "# Draft\nstep one\n", "summary" => "First step", "continue" => "1"})
       response.status_code.should eq 200
-      response.body.should eq %({"success":true,"title":"Draft"})
+      response.body.should eq({success: true, title: "Draft", base: Fluence::File.version("# Draft\nstep one\n")}.to_json)
       Fluence::Page.new("draft").read.should eq "# Draft\nstep one\n"
       storage.log("pages/draft.md")[0].body.should eq "First step"
 
@@ -1725,5 +1725,89 @@ describe "a page with an @ and characters outside ASCII" do
     text = "[" + "<x>&" * 600_000
     Fluence::Markdown.to_html(text).should eq "<pre>#{HTML.escape text}</pre>\n"
     Fluence::Page::TableOfContent.toc(text).should be_empty
+  end
+end
+
+# The version of a page that its editor was opened with.
+def editor_base(client : SpecClient, url : String) : String
+  client.get(url).body.match!(/name="base" value="(\w+)"/)[1]
+end
+
+describe "saving a page that somebody else has changed" do
+  it "warns, keeps the text, and replaces the page only the second time" do
+    with_each_storage do |storage, _|
+      Fluence::Page.new("shared").update! SPEC_USER, "# Shared\n"
+      client = SpecClient.login "editor", "sekrit123"
+      base = editor_base client, "/pages/shared"
+      client.get("/pages/shared").body.should match /id="conflict-notice"[^>]* hidden/
+      Fluence::Page.new("shared").update! SPEC_USER, "# Shared\ntheirs\n"
+
+      response = client.post "/pages/shared", {"body" => "# Shared\r\nmine <&>\r\n", "base" => base}
+      response.status_code.should eq 409
+      response.body.should match /This page has been changed by spec \(\d{4}-\d\d-\d\d \d\d:\d\d\) since you began to edit it/
+      response.body.should_not match /id="conflict-notice"[^>]* hidden/
+      response.body.should contain "# Shared\nmine &lt;&amp;&gt;\n</textarea>"
+      Fluence::Page.new("shared").read.should eq "# Shared\ntheirs\n"
+
+      base = response.body.match!(/name="base" value="(\w+)"/)[1]
+      client.post("/pages/shared", {"body" => "# Shared\nmine\n", "base" => base}).status_code.should eq 302
+      Fluence::Page.new("shared").read.should eq "# Shared\nmine\n"
+      storage.log("pages/shared.md").size.should eq 3
+    end
+  end
+
+  it "tells \"Save and continue\" the current version, and what it has saved" do
+    with_each_storage do |_, _|
+      client = SpecClient.login "editor", "sekrit123"
+      headers = HTTP::Headers{"Content-Type" => "application/x-www-form-urlencoded", "Accept" => "application/json"}
+      save = ->(body : String, base : String) do
+        JSON.parse client.request("POST", "/pages/steps", headers, URI::Params.encode({"body" => body, "base" => base, "continue" => "1"})).body
+      end
+      base = editor_base client, "/pages/steps"
+      2.times do |i|
+        result = save.call "# Steps\n#{i}\n", base
+        result["success"].should be_true
+        base = result["base"].as_s
+      end
+      Fluence::Page.new("steps").update! SPEC_USER, "# Steps\ntheirs\n"
+      result = save.call "# Steps\nmine\n", base
+      {result["success"], result["conflict"]}.should eq({false, true})
+      result["error"].as_s.should contain "changed by spec"
+      result["base"].should eq Fluence::File.version("# Steps\ntheirs\n")
+      save.call("# Steps\nmine\n", result["base"].as_s)["success"].should be_true
+    end
+  end
+
+  it "notices pages created, deleted and renamed meanwhile" do
+    with_each_storage do |_, _|
+      client = SpecClient.login "editor", "sekrit123"
+      base = editor_base client, "/pages/fresh"
+      Fluence::Page.new("fresh").update! SPEC_USER, "# Theirs\n"
+      client.post("/pages/fresh", {"body" => "# Mine\n", "base" => base}).status_code.should eq 409
+
+      base = editor_base client, "/pages/fresh"
+      Fluence::Page.new("fresh").rename! SPEC_USER, "moved"
+      response = client.post "/pages/fresh", {"body" => "# Mine\n", "base" => base}
+      response.body.should contain "This page has been deleted or renamed by spec"
+      Fluence::PAGES.names.should eq ["moved"]
+      base = response.body.match!(/name="base" value="(\w+)"/)[1]
+      client.post("/pages/fresh", {"body" => "# Mine\n", "base" => base}).status_code.should eq 302
+      Fluence::PAGES.names.should eq %w[fresh moved]
+    end
+  end
+
+  it "does not get in the way of saving twice, nor of requests that do not ask" do
+    with_each_storage do |_, _|
+      client = SpecClient.login "editor", "sekrit123"
+      base = editor_base client, "/pages/twice"
+      2.times { client.post("/pages/twice", {"body" => "# Twice\n", "base" => base}).status_code.should eq 302 }
+      client.post("/pages/twice", {"body" => "# Script\n"}).status_code.should eq 302
+      Fluence::Page.new("twice").read.should eq "# Script\n"
+
+      # Not valid UTF-8, so the editor shows something else.
+      Fluence::Storage.current.write "pages/latin.md", String.new(Bytes[0x23, 0x20, 0xe9, 0x0a]), SPEC_USER, "Add"
+      base = editor_base client, "/pages/latin"
+      client.post("/pages/latin", {"body" => "# e\n", "base" => base}).status_code.should eq 302
+    end
   end
 end

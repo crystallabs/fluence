@@ -695,3 +695,26 @@ describe Fluence::Storage do
     end
   end
 end
+
+describe Fluence::Storage do
+  it "checks a write against the content it is about to replace" do
+    with_each_storage do |storage, _|
+      seen = [] of String?
+      check = ->(current : String?) { seen << current; nil }
+      storage.write "pages/a.md", "1", SPEC_USER, "Add", check
+      storage.snapshot do
+        storage.read("pages/a.md").should eq "1"
+        done = Channel(Nil).new
+        spawn { storage.write "pages/a.md", "2", SPEC_USER, "Meanwhile"; done.send nil }
+        done.receive
+        storage.write "pages/a.md", "3", SPEC_USER, "Update", check
+        expect_raises(Fluence::EditConflict) do
+          storage.write "pages/a.md", "4", SPEC_USER, "Update", ->(current : String?) { raise Fluence::EditConflict.new if current == "3" }
+        end
+      end
+      seen.should eq [nil, "2"]
+      storage.read("pages/a.md").should eq "3"
+      git_log(storage).lines.size.should eq 3
+    end
+  end
+end

@@ -7,11 +7,23 @@
       .row
         .col-12
           - if writable
+            / For "Save and continue", filled in and shown by the script.
+            .alert.alert-danger.py-2#conflict-notice role="alert" hidden=conflict.nil?
+              strong = conflict
+              |  Your text has not been saved, but is still in the editor. The 
+              a href="#{page.url}?history" target="_blank" history of the page
+              |  shows what has changed. Saving again replaces the current version by yours; or
+              button.btn.btn-sm.btn-outline-secondary.ms-2 type="button" onclick="Fluence.editor.discardDraft()" Discard my text
             .alert.alert-warning.py-2#draft-notice role="alert" hidden="hidden"
-              | The editor shows an unsaved draft of this page from an earlier visit. Save it, or
+              | The editor shows an unsaved draft of this page from an earlier visit. 
+              span#draft-outdated hidden="hidden"
+                | The page has been changed since then. 
+              | Save it, or
               button.btn.btn-sm.btn-outline-secondary.ms-2 type="button" onclick="Fluence.editor.discardDraft()" Discard draft
             form#edit-page.invisible method="post"
               input type="hidden" name="authenticity_token" value=csrf_token
+              / Browsers may fill in the value from before a reload otherwise.
+              input type="hidden" name="base" value=base autocomplete="off"
               fieldset
                 / HTML drops a line break at the start, so there is one to drop.
                 textarea.form-control name="body" = "\n#{body}"

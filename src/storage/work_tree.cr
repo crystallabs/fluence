@@ -59,10 +59,11 @@ module Fluence
       end
     end
 
-    def write(path : String, content : String | IO, user : Fluence::User, message : String)
+    def write(path : String, content : String | IO, user : Fluence::User, message : String, check : (String? ->)? = nil)
       @lock.synchronize do
         file = abs(path)
         check_writable! path
+        check.call exists?(path) ? ::File.read(file) : nil if check
         begin
           ::Dir.mkdir_p ::File.dirname(file)
           case content

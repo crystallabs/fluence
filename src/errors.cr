@@ -12,4 +12,11 @@ module Fluence
       super message
     end
   end
+
+  # The content was changed by somebody else since the user began to edit it.
+  class EditConflict < Error
+    def initialize
+      super "The content has been changed in the meantime"
+    end
+  end
 end

@@ -1,3 +1,5 @@
+require "digest/sha256"
+
 require "./errors"
 require "./storage"
 
@@ -70,10 +72,17 @@ abstract class Fluence::File
     storage.read @path
   end
 
+  # Identifies *content* (nil if there is none): an editor gets the version
+  # of what it shows, and gives it back when saving (see `#write`).
+  def self.version(content : String?) : String
+    content ? Digest::SHA256.hexdigest(content.scrub) : "none"
+  end
+
   # Writes *body*, re-derives metadata, and returns self. *summary* is an
-  # optional user-supplied description of the change for the commit message.
-  def update!(user : Fluence::User, body, summary : String? = nil)
-    write user, body, summary
+  # optional user-supplied description of the change for the commit message;
+  # for *base* see `#write`.
+  def update!(user : Fluence::User, body, summary : String? = nil, base : String? = nil)
+    write user, body, summary, base: base
     process!
     self
   end
@@ -81,10 +90,16 @@ abstract class Fluence::File
   # Writes *body* as the new content, committing to git. The commit subject
   # names the action, kind, and entry ("Update page foo"); *summary* and
   # *details* go into the commit body.
-  def write(user : Fluence::User, body, summary : String? = nil, details : String? = nil)
+  #
+  # Raises `EditConflict` if the current content is not the version *base*
+  # any more, on which *body* was written, unless it is *body* already.
+  def write(user : Fluence::User, body, summary : String? = nil, details : String? = nil, base : String? = nil)
     jail!
     verb = exists? ? "Update" : create_verb
-    storage.write @path, body, user, commit_message("#{verb} #{kind} #{@name}", summary, details)
+    check = ->(current : String?) do
+      raise EditConflict.new unless current == body || base == Fluence::File.version(current)
+    end
+    storage.write @path, body, user, commit_message("#{verb} #{kind} #{@name}", summary, details), base ? check : nil
   end
 
   # Deletes the content, committing to git.
