@@ -23,7 +23,7 @@ $(OUT_DIR) $(INSTALL_DIR):
 
 .PHONY: release run install link force_link clean distclean lint test
 
-release: $(PROGRAM_SOURCES) | $(OUT_DIR)
+release: lib $(PROGRAM_SOURCES) | $(OUT_DIR)
 	@echo "Building fluence for release in $(PROGRAM)"
 	@crystal build -p --no-debug --release -o $(PROGRAM) src/fluence.cr
 
