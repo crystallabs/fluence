@@ -1187,3 +1187,16 @@ describe "table of contents nesting" do
     nesting.call([2, 1]).should eq "<ol><li>h2</li><li>h1</li></ol>"
   end
 end
+
+describe "diff rendering" do
+  it "tells changed lines starting with -- or ++ from the file headers" do
+    with_each_storage do |storage, _|
+      page = Fluence::Page.new("rule").update! SPEC_USER, "a\n-- x\n"
+      page.update! SPEC_USER, "a\n++ y\n"
+      body = SpecClient.new.get("/pages/rule?diff=#{storage.log("pages/rule.md")[0].oid}").body
+      body.should contain %(<span class="diff-del">--- x</span>)
+      body.should contain %(<span class="diff-add">+++ y</span>)
+      body.should contain %(<span class="diff-meta">--- a/pages/rule.md</span>)
+    end
+  end
+end

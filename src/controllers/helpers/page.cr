@@ -101,14 +101,16 @@ module Fluence::Helpers::Page
   # (diff-add, diff-del, diff-hunk, diff-meta) for styling in base.css.
   def diff_html(diff : String) : String
     String.build do |b|
+      in_hunk = false # past the file headers, where +++ and --- are content
       diff.each_line do |line|
+        in_hunk = line.starts_with?("@@") || (in_hunk && !line.starts_with?("diff "))
         css = case
-              when line.starts_with?("+++"), line.starts_with?("---")      then "diff-meta"
-              when line.starts_with?('+')                                  then "diff-add"
-              when line.starts_with?('-')                                  then "diff-del"
-              when line.starts_with?("@@")                                 then "diff-hunk"
-              when line.starts_with?("diff "), line.starts_with?("index ") then "diff-meta"
-              else                                                              ""
+              when !in_hunk && (line.starts_with?("+++") || line.starts_with?("---")) then "diff-meta"
+              when line.starts_with?('+')                                             then "diff-add"
+              when line.starts_with?('-')                                             then "diff-del"
+              when line.starts_with?("@@")                                            then "diff-hunk"
+              when line.starts_with?("diff "), line.starts_with?("index ")            then "diff-meta"
+              else                                                                         ""
               end
         b << (css.empty? ? "<span>" : %(<span class="#{css}">))
         HTML.escape line, b
