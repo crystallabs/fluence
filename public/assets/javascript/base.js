@@ -103,6 +103,56 @@ Fluence.editor.saveAndContinue = function(form) {
 	return false;
 }
 
+// Elements the markdown renderer produces, with the attributes they may
+// have (see Fluence.sanitize).
+Fluence.allowedElements = new Map(Object.entries({
+	h1: ["id"], h2: ["id"], h3: ["id"], h4: ["id"], h5: ["id"], h6: ["id"],
+	p: [], br: [], hr: [], blockquote: [], pre: [], em: [], strong: [], del: [],
+	ul: [], ol: ["start"], li: [], code: ["class"], span: ["class"],
+	a: ["href", "title"], img: ["src", "alt", "title"],
+	table: [], thead: [], tbody: [], tr: [], th: ["align"], td: ["align"],
+	input: ["type", "checked", "disabled"]
+}));
+
+// Cleans the HTML the editor renders from a page. EasyMDE passes raw HTML
+// in the markdown through, so without this anyone allowed to edit a page
+// could run script in the browser of every user opening it. As in the
+// server's rendering, raw markup is dropped and its text kept. The document
+// parsed into is inert: nothing in it loads or runs.
+Fluence.sanitize = function(html) {
+	var body = new DOMParser().parseFromString(html, "text/html").body;
+	Array.from(body.querySelectorAll("*")).forEach(function(element) {
+		var name = element.localName;
+		var attributes = Fluence.allowedElements.get(name);
+		if (element.namespaceURI !== "http://www.w3.org/1999/xhtml" ||
+			/^(script|style|template|noscript|noembed|noframes|iframe|object|embed|textarea|title|xmp|plaintext|select)$/.test(name))
+			return element.remove();
+		if (!attributes || (name === "input" && element.type !== "checkbox"))
+			return element.replaceWith(...element.childNodes);
+		Array.from(element.attributes).forEach(function(attribute) {
+			if (!attributes.includes(attribute.name) ||
+				(/^(href|src)$/.test(attribute.name) && !Fluence.safeUrl(attribute.value, name === "img")))
+				element.removeAttribute(attribute.name);
+		});
+		// Only the classes of highlighted code; others could restyle the page.
+		if (element.hasAttribute("class"))
+			element.className = element.className.split(/\s+/).filter(function(c) { return /^(hljs|language)-|_$/.test(c); }).join(" ");
+		if (name === "input") element.disabled = true;
+	});
+	return body.innerHTML;
+}
+
+Fluence.safeUrl = function(value, image) {
+	try {
+		var url = new URL(value, document.baseURI);
+	} catch (error) {
+		return false;
+	}
+	return url.origin === location.origin && url.protocol === location.protocol ||
+		/^(https?|ftp|mailto|tel):$/.test(url.protocol) ||
+		(image && /^data:image\/(png|gif|jpeg|webp)[;,]/i.test(url.href));
+}
+
 Fluence.mde_options = function(can_edit) {
 	var delay = Fluence.settings.autosave_delay;
 	var options = {
@@ -110,7 +160,7 @@ Fluence.mde_options = function(can_edit) {
 		// Font Awesome or spell-checker dictionaries from a CDN.
 		autoDownloadFontAwesome: false,
 		spellChecker: false,
-		renderingConfig: { codeSyntaxHighlighting: true },
+		renderingConfig: { codeSyntaxHighlighting: true, sanitizerFunction: Fluence.sanitize },
 		status: ["autosave", "lines", "words", "cursor"],
 		shortcuts: { drawTable: "Cmd-Alt-T", undo: "Cmd-Z", redo: "Cmd-Y" },
 		// Unsaved edits are kept as a draft in the browser's localStorage,
