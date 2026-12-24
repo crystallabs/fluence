@@ -1302,3 +1302,26 @@ describe "sessions after a password change" do
     client.get("/users/settings").headers["Location"].should eq "/users/login"
   end
 end
+
+describe "a homepage the user may not read" do
+  it "answers 403 instead of redirecting in circles" do
+    with_each_storage do |_, _|
+      client = SpecClient.login "editor", "sekrit123"
+      Fluence::ACL["user"][Fluence::OPTIONS.homepage] = Acl::Perm::None
+      begin
+        {Fluence::OPTIONS.homepage, "/users/register"}.each do |url|
+          client.get(url).status_code.should eq 403
+        end
+      ensure
+        Fluence::ACL["user"].delete Fluence::OPTIONS.homepage
+      end
+
+      Fluence::ACL["guest"][Fluence::OPTIONS.homepage] = Acl::Perm::None
+      begin
+        SpecClient.new.get(Fluence::OPTIONS.homepage).headers["Location"].should eq "/users/register"
+      ensure
+        Fluence::ACL["guest"].delete Fluence::OPTIONS.homepage
+      end
+    end
+  end
+end

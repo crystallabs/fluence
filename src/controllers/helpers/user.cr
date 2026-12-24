@@ -105,13 +105,17 @@ module Fluence::Helpers::User
         @env.response.content_type = "application/json"
         return {success: false, error: %message}.to_json
       end
-      flash["danger"] = %message
-      redirect_to case {{path}}
-      when Fluence::OPTIONS.homepage
-        "#{Fluence::OPTIONS.users_prefix}/register"
-      else
-        Fluence::OPTIONS.homepage
+      # Send the user somewhere they may go, if there is such a place.
+      %target = [Fluence::OPTIONS.homepage, "#{Fluence::OPTIONS.users_prefix}/register"].find do |url|
+        url != {{path}} && Fluence::ACL.permitted?(current_user, url, Acl::Perm::Read)
       end
+      unless %target
+        @env.response.status_code = 403
+        @env.response.content_type = "text/plain; charset=utf-8"
+        return %message
+      end
+      flash["danger"] = %message
+      redirect_to %target
       return # Stop the action
     end
   end
