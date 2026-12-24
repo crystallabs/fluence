@@ -39,12 +39,28 @@ class Markd::Parser::Inline
   # rule), which only matches at the start of the text; "\\G" is the same for
   # the position where the matching starts.
   private def match(regex : Regex) : String?
-    regex = ANCHORED.put_if_absent(regex) { Regex.new(regex.source.sub(/\A(\(\?-imsx:)?\^/, "\\1\\\\G"), regex.options) }
-    if match = regex.match_at_byte_index(@text, @pos)
-      @pos = match.byte_end
-      match[0]
+    anchored = ANCHORED.put_if_absent(regex) { Regex.new(regex.source.sub(/\A(\(\?-imsx:)?\^/, "\\1\\\\G"), regex.options) }
+    return unless match = anchored.match_at_byte_index(@text, @pos)
+    text = match[0]
+    text = without_trailing_punctuation(text) || return if regex.in?(URL_RULES)
+    @pos = match.byte_begin + text.bytesize
+    text
+  end
+
+  # What belongs to the sentence around a URL is not a part of it. markd would
+  # remove that itself, but then show everything after the URL twice. Returns
+  # nil if the domain is not valid: then it is text like any other.
+  private def without_trailing_punctuation(url : String) : String?
+    loop do
+      shorter = autolink_cleanup url
+      return if shorter.empty?
+      return url if shorter == url
+      url = shorter
     end
   end
+
+  private URL_RULES = {Markd::Rule::WWW_AUTO_LINK, Markd::Rule::PROTOCOL_AUTO_LINK,
+                       Markd::Rule::XMPP_AUTO_LINK, Markd::Rule::MAILTO_AUTO_LINK}
 
   private ANCHORED = {} of Regex => Regex
 end

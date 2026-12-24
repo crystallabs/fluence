@@ -132,3 +132,17 @@ describe Markd::Parser::Inline do
     end
   end
 end
+
+describe Markd::Parser::Inline do
+  it "does not repeat the text after a URL" do
+    {
+      "see www.a.cz/b, and more"  => %(see <a href="http://www.a.cz/b">www.a.cz/b</a>, and more),
+      "(http://a.cz/b) after"     => %q((<a href="http://a.cz/b">http://a.cz/b</a>) after),
+      "(see www.a.cz/b_(c).) d"   => %q((see <a href="http://www.a.cz/b_(c)">www.a.cz/b_(c)</a>.) d),
+      "www.a.cz/b, www.a.cz/b. c" => %(<a href="http://www.a.cz/b">www.a.cz/b</a>, <a href="http://www.a.cz/b">www.a.cz/b</a>. c),
+      "www.a.cz/b&copy; **c**"    => %(<a href="http://www.a.cz/b">www.a.cz/b</a>© <strong>c</strong>),
+    }.each do |markdown, html|
+      Fluence::Markdown.to_html(markdown).should eq "<p>#{html}</p>\n"
+    end
+  end
+end
