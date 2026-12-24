@@ -49,3 +49,17 @@ describe Fluence::Page::InternalLinks do
     updated.should eq "![a](/media/new/a.png) ![b](/media/old/sub/b.png)"
   end
 end
+
+describe Fluence::Page::InternalLinks do
+  it "keeps the query when rewriting links on rename" do
+    updated = Fluence::Page::InternalLinks.rewrite_links "[h](/pages/old?history#top)", "home", "old", "/pages/new"
+    updated.should eq "[h](/pages/new?history#top)"
+  end
+
+  it "resolves links to the canonical page name" do
+    links = Fluence::Page::InternalLinks.links_in_content "[a](/pages/Old%20Page) [b](OLD-page) [c](%FF)", "home"
+    links.map(&.[1]).first(2).should eq ["old-page", "old-page"]
+    updated = Fluence::Page::InternalLinks.rewrite_links "[a](/pages/Old%20Page)", "home", "old-page", "/pages/new"
+    updated.should eq "[a](/pages/new)"
+  end
+end

@@ -25,15 +25,15 @@ class Fluence::Page < Fluence::File
     end
 
     # Rewrites links resolving to *old_name* to point at *new_url* instead,
-    # preserving any #fragment. Returns the updated content.
+    # preserving any ?query and #fragment. Returns the updated content.
     def self.rewrite_links(content : String, context_name : String, old_name : String, new_url : String) : String
       result = String::Builder.new content.bytesize
       pos = 0
       each_link(content, context_name) do |target_start, target_end, name|
         next unless name == old_name
         target = content[target_start...target_end]
-        fragment = (i = target.index '#') ? target[i..] : ""
-        result << content[pos...target_start] << new_url << fragment
+        suffix = (i = target.index /[?#]/) ? target[i..] : ""
+        result << content[pos...target_start] << new_url << suffix
         pos = target_end
       end
       return content if pos == 0
@@ -86,11 +86,13 @@ class Fluence::Page < Fluence::File
 
     # Resolves a link *target* to a page name; nil when the target is not a
     # wiki page (external URL, media, pure anchor, escape from the pages tree).
+    # The name is the canonical one the link leads to: /pages/My%20Page is
+    # the page "my-page".
     def self.resolve(target : String, context_name : String) : String?
       target = target.split('#', 2)[0].split('?', 2)[0]
       return if target.empty?
       return if target.starts_with?("//") || target.matches?(/\A[A-Za-z][A-Za-z0-9+.-]*:/)
-      target = URI.decode target
+      target = URI.decode(target).scrub
       if target.starts_with? '/'
         prefix = "#{Fluence::OPTIONS.pages_prefix}/"
         return unless target.starts_with? prefix
@@ -101,7 +103,7 @@ class Fluence::Page < Fluence::File
       end
       name = Path.posix(name).normalize.to_s
       return if name.in?(".", "..") || name.starts_with?("../") || name.starts_with?('/')
-      name.strip("/").presence
+      Page.title_to_slug(name).strip("/").presence
     end
   end
 end
