@@ -207,7 +207,8 @@ class PagesController < ApplicationController
     action = page.exists? ? "updated" : "created"
     error = nil
     begin
-      page.update! current_user, params.body["body"], params.body["summary"]?
+      # Browsers submit the text of a form with CRLF line ends.
+      page.update! current_user, params.body["body"].gsub("\r\n", "\n"), params.body["summary"]?
     rescue err
       error = "Error: cannot update #{page.name}, #{err.message}"
     end

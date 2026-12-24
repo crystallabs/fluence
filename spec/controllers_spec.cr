@@ -1410,3 +1410,15 @@ describe "renaming a page with its subpages" do
     end
   end
 end
+
+describe "line ends of a page" do
+  it "are LF whichever way it is saved" do
+    with_each_storage do |_, _|
+      client = SpecClient.login "editor", "sekrit123"
+      client.post "/pages/lf", {"body" => "# T\r\n\r\ntext\r\n"}
+      Fluence::Page.new("lf").read.should eq "# T\n\ntext\n"
+      client.post("/pages/lf", {"body" => "# T\n\ntext\n"}).status_code.should eq 302
+      Fluence::Page.new("lf").history.size.should eq 1
+    end
+  end
+end
