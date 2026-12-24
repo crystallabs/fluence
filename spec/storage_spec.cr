@@ -606,3 +606,24 @@ describe "detecting the storage" do
     end
   end
 end
+
+describe "a repository with SHA-256 object ids" do
+  it "is supported" do
+    ENV["GIT_DEFAULT_HASH"] = "sha256"
+    begin
+      with_each_storage do |storage, _|
+        storage.write "pages/a.md", "one", SPEC_USER, "m"
+        storage.write "pages/a.md", "two", SPEC_USER, "m"
+        storage.rename "pages/a.md", "pages/b.md", SPEC_USER, "m"
+        log = storage.log "pages/b.md"
+        log.map(&.oid.size).should eq [64, 64, 64]
+        storage.read_at("pages/a.md", log.last.oid).should eq "one"
+        storage.diff("pages/a.md", log[1].oid).should contain "+two"
+        storage.delete "pages/b.md", SPEC_USER, "m"
+        storage.list("pages").should be_empty
+      end
+    ensure
+      ENV.delete "GIT_DEFAULT_HASH"
+    end
+  end
+end

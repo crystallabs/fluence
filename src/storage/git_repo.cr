@@ -113,8 +113,8 @@ module Fluence
       @lock.synchronize do
         retrying_conflict do
           # Checked against the live HEAD, which the commit builds on.
-          existing_files paths
-          commit(user, message) { |index_env| index_remove paths, index_env }
+          files = existing_files paths
+          commit(user, message) { |index_env| index_remove files, index_env }
         end
       end
     end
@@ -124,7 +124,7 @@ module Fluence
         retrying_conflict do
           files = existing_files moves.map(&.[0])
           commit(user, message) do |index_env|
-            index_remove moves.map(&.[0]), index_env
+            index_remove files, index_env
             additions = moves.flat_map do |old_path, new_path|
               ["--cacheinfo", "#{files[old_path].mode},#{files[old_path].oid},#{new_path}"]
             end
@@ -240,12 +240,12 @@ module Fluence
       found
     end
 
-    # Removes *paths* from the temporary index. `update-index --force-remove`
+    # Removes *files* from the temporary index. `update-index --force-remove`
     # insists on a work tree, but the --index-info form with mode 0 works
     # in a bare repository too.
-    private def index_remove(paths : Array(String), index_env : Hash(String, String))
+    private def index_remove(files : Hash(String, TreeFile), index_env : Hash(String, String))
       git! ["update-index", "-z", "--index-info"], env: index_env,
-        input: IO::Memory.new(paths.join { |path| "0 #{ZERO_OID}\t#{path}\0" })
+        input: IO::Memory.new(files.join { |path, file| "0 #{"0" * file.oid.size}\t#{path}\0" })
     end
 
     private def hash_object(content : String | IO) : String
@@ -282,9 +282,9 @@ module Fluence
         args += ["-p", base] if base
         new_commit = git!(args, env: git_env(user)).strip
 
-        # The zero oid as the expected old value asserts the ref must not
-        # exist yet, so an unborn HEAD is a compare-and-swap too.
-        status, _ = git ["update-ref", "HEAD", new_commit, base || ZERO_OID]
+        # An empty expected old value asserts that the ref does not exist
+        # yet, so an unborn HEAD is a compare-and-swap too.
+        status, _ = git ["update-ref", "HEAD", new_commit, base || ""]
         raise Error409.new unless status.success?
         repin new_commit
         maintain
@@ -302,8 +302,6 @@ module Fluence
       @last_maintenance = Time.utc
       spawn { git ["gc", "--auto", "--quiet"] }
     end
-
-    ZERO_OID = "0" * 40
 
     # Runs the block, retrying it once if the final compare-and-swap in
     # `#commit` loses against a concurrent push; the second failure in a

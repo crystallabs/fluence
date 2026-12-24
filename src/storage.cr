@@ -34,7 +34,7 @@ module Fluence
     # Shape of a revision accepted by `#read_at` and `#diff`: an abbreviated
     # or full commit hash. Symbolic names are deliberately rejected so a
     # revision coming from a URL can never be mistaken for a git option.
-    REV = /\A[0-9a-f]{4,40}\z/
+    REV = /\A[0-9a-f]{4,64}\z/
 
     # Format of the `git log` output parsed by `#parse_log`: each commit
     # starts with a record separator (0x1e) and its fields are separated by
