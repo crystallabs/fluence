@@ -1154,3 +1154,23 @@ describe "CSRF protection" do
     end
   end
 end
+
+describe "a page that is not valid UTF-8" do
+  it "is still shown, found, and listed" do
+    with_each_storage do |storage, _|
+      latin1 = Bytes['#'.ord, ' '.ord, 'C'.ord, 'a'.ord, 'f'.ord, 0xe9, '\n'.ord, '['.ord, 'x'.ord, ']'.ord, '('.ord, 'y'.ord, ')'.ord]
+      storage.write "pages/latin.md", IO::Memory.new(latin1), SPEC_USER, "pushed"
+      oid = storage.log("pages/latin.md")[0].oid
+
+      {"/pages/latin", "/pages/latin?rev=#{oid}", "/pages/latin?diff=#{oid}", "/pages/search?q=caf"}.each do |url|
+        response = SpecClient.new.get url
+        response.status_code.should eq 200
+        response.body.should contain "Caf"
+      end
+      SpecClient.new.get("/titles/latin").headers["Location"].should eq "/pages/latin"
+
+      Fluence::Page.new("other").update!(SPEC_USER, "# O\n").rename! SPEC_USER, "moved", intlinks: true
+      storage.read("pages/latin.md").to_slice.should eq latin1
+    end
+  end
+end

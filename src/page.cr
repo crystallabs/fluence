@@ -60,6 +60,20 @@ class Fluence::Page < Fluence::File
     true
   end
 
+  # Pages are text. Bytes that are not UTF-8 (a page pushed in another
+  # encoding) are replaced, since text operations on them would raise.
+  def read : String
+    super.scrub
+  end
+
+  def read_at(commit : Fluence::Storage::Commit) : String
+    super.scrub
+  end
+
+  def diff(commit : Fluence::Storage::Commit) : String
+    super.scrub
+  end
+
   # Re-derives title, table of contents, and internal links from content.
   def process!
     content = exists? ? read : ""

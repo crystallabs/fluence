@@ -148,7 +148,7 @@ module Fluence
       return ret unless status.success?
       output.each_line do |line|
         path, sep, text = line.lchop("#{rev}:").partition('\0')
-        heading = text.lchop("# ").strip
+        heading = text.scrub.lchop("# ").strip
         next if sep.empty? || heading.empty?
         ret[path] = heading
       end
