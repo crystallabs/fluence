@@ -61,6 +61,8 @@ When Fluence starts, by default it will create two subdirectories in the current
 
 `meta/users` and `meta/acl` may be edited by hand while Fluence runs: both files are re-read before every change made through the wiki, so such edits are never overwritten by the copy Fluence holds in memory.
 
+Internal errors are answered with a plain error page and logged; set the environment variable `KEMAL_ENV=development` to see their details in the browser.
+
 There are no files or directories required to pre-exist for Fluence to work. The locations can be overridden with the environment variables `FLUENCE_DATADIR` and `FLUENCE_METADIR`.
 
 Static assets (stylesheets, scripts, logo) are served from the `public/` directory of the source tree Fluence was compiled from, so the binary can be started from any working directory. If that tree is not available at runtime, point `FLUENCE_PUBLICDIR` at a copy of `public/`.

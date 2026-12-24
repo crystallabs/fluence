@@ -20,6 +20,9 @@ require "./**"
 
 Kemal.config.host_binding = Fluence::OPTIONS.host
 Kemal.config.port = Fluence::OPTIONS.port
+# Kemal defaults to "development", where the page of an internal error shows
+# source code and request details to whoever ran into it.
+Kemal.config.env = "production" unless ENV["KEMAL_ENV"]?
 Kemal.config.public_folder = Fluence::OPTIONS.publicdir
 # Attachment uploads are limited separately, by MediaController#upload.
 Kemal.config.max_request_body_size = Fluence::OPTIONS.max_page_size
