@@ -118,7 +118,25 @@ module Fluence
 
     # Returns the commits that touched *path*, newest first, following the
     # file across renames. At most *limit* commits when *limit* is positive.
-    abstract def log(path : String, limit : Int32 = 0) : Array(Commit)
+    #
+    # Git takes a file that is similar to another one for its copy, and goes
+    # on with the history of the original, which is another page, maybe not
+    # for the same readers. The history then continues with the file's own
+    # earlier commits instead, if it had been deleted before.
+    def log(path : String, limit : Int32 = 0) : Array(Commit)
+      commits = [] of Commit
+      rev = nil
+      loop do
+        found, copied = parse_log follow(path, limit > 0 ? limit - commits.size : 0, rev), path
+        commits.concat found
+        return commits if !copied || commits.size == limit
+        path = found.last.path
+        rev = "#{found.last.oid}^"
+      end
+    end
+
+    # The output of `git log` with `#log_args`; empty if there is none.
+    protected abstract def follow(path : String, limit : Int32, rev : String?) : String
 
     # Returns the content of *path* as of commit *rev*, or raises `Error404`
     # when the revision is unknown or did not contain the file.
@@ -150,27 +168,32 @@ module Fluence
     # Arguments for `git log` listing the history of *path* up to *rev*
     # (default: HEAD).
     protected def log_args(path : String, limit : Int32, rev : String? = nil) : Array(String)
-      args = ["log", "-z", "--follow", "--name-only", "--no-color", "--no-show-signature", "--format=#{LOG_FORMAT}"]
+      args = ["log", "-z", "--follow", "--name-status", "--no-color", "--no-show-signature", "--format=#{LOG_FORMAT}"]
       args << "--max-count=#{limit}" if limit > 0
       args << rev if rev
       args + ["--", path]
     end
 
-    # Parses `git log` output in `LOG_FORMAT` for the history of *path*.
-    # A commit listing no file (a merge) is taken to hold the file where
-    # the next newer commit did.
-    protected def parse_log(output : String, path : String) : Array(Commit)
+    # Parses `git log` output in `LOG_FORMAT` for the history of *path*, up
+    # to the commit that made it as a copy of another file; the flag tells
+    # whether there is one. A commit listing no file (a merge) is taken to
+    # hold the file where the next newer commit did.
+    protected def parse_log(output : String, path : String) : {Array(Commit), Bool}
       last_path = path
+      commits = [] of Commit
       # A pushed commit's message may contain the separators itself: only a
       # record separator followed by a commit id starts a record.
-      output.scrub.split(/\x1e(?=[0-9a-f]{40,64}\x1f)/, remove_empty: true).map do |record|
+      output.scrub.split(/\x1e(?=[0-9a-f]{40,64}\x1f)/, remove_empty: true).each do |record|
         fields, _, files = record.partition('\0')
         oid, author, time, subject, body = fields.split('\u001f', 5)
-        if file = files.split('\0', remove_empty: true).map(&.strip).find(&.presence)
-          last_path = file
-        end
-        Commit.new oid, author, Time.unix(time.to_i64), subject, body.to_s.strip, last_path
+        # The status ("M", "R100"...), for a rename or copy the old path,
+        # and the path.
+        status, *paths = files.strip.strip('\0').split('\0')
+        last_path = paths.last? || last_path
+        commits << Commit.new oid, author, Time.unix(time.to_i64), subject, body.to_s.strip, last_path
+        return {commits, true} if status.starts_with? 'C'
       end
+      {commits, false}
     end
 
     # Arguments showing the diff commit *rev* made to *path*; a root commit

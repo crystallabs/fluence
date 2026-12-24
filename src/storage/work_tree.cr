@@ -100,9 +100,9 @@ module Fluence
       end
     end
 
-    def log(path : String, limit : Int32 = 0) : Array(Commit)
-      status, output = git log_args(path, limit)
-      status.success? ? parse_log(output, path) : [] of Commit
+    protected def follow(path : String, limit : Int32, rev : String?) : String
+      status, output = git log_args(path, limit, rev)
+      status.success? ? output : ""
     end
 
     def read_at(path : String, rev : String) : String

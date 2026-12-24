@@ -512,3 +512,26 @@ describe Fluence::Storage::GitRepo do
     end
   end
 end
+
+describe "the history of a page similar to another one" do
+  it "does not continue into the other one's" do
+    with_each_storage do |_, _|
+      subjects = ->(name : String) { Fluence::Page.new(name).history.map(&.subject) }
+      text = "# Plan\n\nIn spring.\nThe team is large.\nThe budget is 100.\n"
+      Fluence::Page.new("copy").update! SPEC_USER, "first"
+      Fluence::Page.new("copy").delete SPEC_USER
+      Fluence::Page.new("original").update! SPEC_USER, text + "Password: hunter2\n"
+      Fluence::Page.new("copy").update! SPEC_USER, text
+      subjects.call("copy").should eq ["Create page copy", "Delete page copy", "Create page copy"]
+
+      Fluence::Page.new("copy").rename! SPEC_USER, "moved"
+      history = Fluence::Page.new("moved").history
+      history.map(&.path).should eq %w[pages/moved.md pages/copy.md pages/copy.md pages/copy.md]
+      Fluence::Page.new("moved").history(2).should eq history.first(2)
+      Fluence::Page.new("moved").history(3).should eq history.first(3)
+
+      # A copy in the first commit of the history has nothing before it.
+      subjects.call("original").should eq ["Create page original"]
+    end
+  end
+end
