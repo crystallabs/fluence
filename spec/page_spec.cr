@@ -135,3 +135,17 @@ describe Fluence::Page do
     end
   end
 end
+
+describe Fluence::Page::Lines do
+  it "recognizes code fences like the markdown renderer does" do
+    code = ->(content : String) do
+      ret = [] of Bool
+      Fluence::Page::Lines.each(content) { |_, is_code| ret << is_code }
+      ret
+    end
+    code.call("```inline``` code\ntext\n").should eq [false, false]
+    code.call("~~~ sh\n```\n~~~\ntext\n").should eq [true, true, true, false]
+    code.call("````\n```\n````\r\ntext\n").should eq [true, true, true, false]
+    code.call("  ```\n``` sh\n  ```\ntext\n").should eq [true, true, true, false]
+  end
+end
