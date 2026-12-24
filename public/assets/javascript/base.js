@@ -153,7 +153,7 @@ Fluence.editor.saveAndContinue = function(form) {
 				if (editor.value() === sent.body) Fluence.editor.dropDraft();
 				if (Fluence.editor.saved !== sent.body) {
 					Fluence.editor.saved = sent.body;
-					document.querySelector("template#page-html").remove();
+					document.querySelectorAll("template#page-html").forEach(function(page) { page.remove(); });
 				}
 				if (summary.value === sent.summary) summary.value = "";
 				status.textContent = "Saved " + new Date().toLocaleTimeString();
