@@ -141,7 +141,7 @@ class SpecClient
   end
 
   private def remember_csrf_token(body : String)
-    if match = body.match(/<meta name="csrf-token" content="([^"]+)"/)
+    if match = body.scrub.match(/<meta name="csrf-token" content="([^"]+)"/)
       @csrf_token = match[1]
       @csrf_session = session_cookie
     end

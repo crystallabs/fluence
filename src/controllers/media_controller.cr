@@ -11,6 +11,10 @@ class MediaController < ApplicationController
 
     content = page.read
     type = MIME.from_filename?(page.name) || "application/octet-stream"
+    # Without a charset, browsers take text for windows-1252.
+    if type.starts_with?("text/") && !type.includes?("charset") && content.valid_encoding?
+      type += "; charset=utf-8"
+    end
     @env.response.content_type = type
     # Attachments are user-supplied. Anything a browser could execute in
     # the wiki's origin (HTML, SVG, XML, scripts...) must be downloaded

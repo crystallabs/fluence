@@ -1695,3 +1695,14 @@ describe "malformed input" do
     end
   end
 end
+
+describe "text attachments" do
+  it "are served as UTF-8 if they are" do
+    with_each_storage do |_, _|
+      Fluence::Media.new("a/utf8.txt").write SPEC_USER, "Čaj"
+      Fluence::Media.new("a/latin1.txt").write SPEC_USER, "caf\xE9"
+      SpecClient.new.get("/media/a/utf8.txt").headers["Content-Type"].should match /\Atext\/plain; ?charset=utf-8\z/i
+      SpecClient.new.get("/media/a/latin1.txt").headers["Content-Type"].should eq MIME.from_extension(".txt")
+    end
+  end
+end
