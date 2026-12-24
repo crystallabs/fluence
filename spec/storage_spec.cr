@@ -423,3 +423,18 @@ describe Fluence::Storage::WorkTree do
     end
   end
 end
+
+describe Fluence::Storage do
+  it "reads the history of commits whose message contains control characters" do
+    with_each_storage do |storage, _|
+      storage.write "pages/a.md", "a", SPEC_USER, "one\n\nx\u001ey\u001fz"
+      storage.write "pages/a.md", "b", SPEC_USER, "two"
+      log = storage.log "pages/a.md"
+      log.map(&.subject).should eq ["two", "one"]
+      log.map(&.path).should eq ["pages/a.md", "pages/a.md"]
+
+      Fluence::Page.new("a").update! SPEC_USER, "c", "sum\u0000\u001emary\r\nmore"
+      storage.log("pages/a.md")[0].body.should eq "summary\nmore"
+    end
+  end
+end

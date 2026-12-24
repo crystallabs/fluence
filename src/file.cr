@@ -103,7 +103,9 @@ abstract class Fluence::File
   # each omitted when empty.
   protected def commit_message(subject : String, summary : String? = nil, details : String? = nil) : String
     paragraphs = [subject]
-    if summary = summary.try &.strip.presence
+    # Control characters other than newlines and tabs mean nothing in a
+    # message (and separate the fields of `Storage::LOG_FORMAT`).
+    if summary = summary.try &.gsub(/[\x00-\x08\x0b-\x1f\x7f]/, "").strip.presence
       paragraphs << summary[0, SUMMARY_LIMIT]
     end
     if details = details.try &.strip.presence

@@ -154,7 +154,9 @@ module Fluence
     # the next newer commit did.
     protected def parse_log(output : String, path : String) : Array(Commit)
       last_path = path
-      output.split('\u001e', remove_empty: true).map do |record|
+      # A pushed commit's message may contain the separators itself: only a
+      # record separator followed by a commit id starts a record.
+      output.scrub.split(/\x1e(?=[0-9a-f]{40,64}\x1f)/, remove_empty: true).map do |record|
         fields, _, files = record.partition('\0')
         oid, author, time, subject, body = fields.split('\u001f', 5)
         if file = files.split('\0', remove_empty: true).map(&.strip).find(&.presence)
