@@ -186,9 +186,13 @@ class Fluence::Page < Fluence::File
     pages.compact_map { |page| contents[page.path]?.try { |content| {page, content.scrub} } }
   end
 
+  # Whether the last `#rename!` left links to the old name in pages the user
+  # may not write to.
+  getter? links_left = false
+
   # Rewrites markdown links resolving to *old_name*, and links to its
-  # attachments (but not those under *keep*), in all other pages to point
-  # at this page's current name.
+  # attachments (but not those under *keep*), in all other pages the user
+  # may write to, to point at this page's current name.
   private def update_links(user : Fluence::User, old_name : String, keep : Array(String))
     pages = Fluence::PAGES.names.reject(@name).map { |name| Fluence::Page.new name }
     # In batches, so as not to hold the whole wiki in memory.
@@ -197,6 +201,10 @@ class Fluence::Page < Fluence::File
       updated = Page::InternalLinks.rewrite_links content, name, old_name, @url
       updated = Page::InternalLinks.rewrite_prefix updated, media_url_for(old_name), media_url_for(@name), except: keep
       next if updated == content
+      unless Fluence::ACL.permitted? user, page.url, Acl::Perm::Write
+        @links_left = true
+        next
+      end
       page.write user, updated, nil, "Update links after renaming page #{old_name} -> #{@name}"
     end
   end

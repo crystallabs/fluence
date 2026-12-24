@@ -1634,3 +1634,23 @@ describe "ACL rules" do
     end
   end
 end
+
+describe "updating links on rename" do
+  it "does not change pages the user may not write to" do
+    with_each_storage do |_, _|
+      %w[open locked].each { |name| Fluence::Page.new(name).update! SPEC_USER, "[t](/pages/target)\n" }
+      Fluence::Page.new("target").update! SPEC_USER, "# T\n"
+      client = SpecClient.login "editor", "sekrit123"
+      form = {"rename" => "rename", "input-page-name" => "new", "input-page-intlinks" => "on"}
+      Fluence::ACL["user"]["/pages/locked"] = Acl::Perm::Read
+      begin
+        client.post "/pages/target", form
+      ensure
+        Fluence::ACL["user"].delete "/pages/locked"
+      end
+      client.get("/pages/new").body.should contain "are in pages you are not permitted to change"
+      Fluence::Page.new("open").read.should eq "[t](/pages/new)\n"
+      Fluence::Page.new("locked").read.should eq "[t](/pages/target)\n"
+    end
+  end
+end

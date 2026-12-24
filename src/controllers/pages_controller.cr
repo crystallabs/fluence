@@ -156,6 +156,9 @@ class PagesController < ApplicationController
         page.rename! current_user, new_page.name, overwrite, intlinks: !!params.body["input-page-intlinks"]?,
           subtree: subtree ? {old_main_name, new_main_name} : nil
         flash["success success-#{old_name}"] = "Page '#{old_name}' has been renamed to '#{page.name}'"
+        if page.links_left?
+          flash["warning warning-#{old_name}"] = "Some links to '#{old_name}' are in pages you are not permitted to change, and still have the old name."
+        end
       end
     rescue e : Fluence::Page::AlreadyExists | Fluence::Error
       flash["danger danger-#{page.name}"] = e.to_s
