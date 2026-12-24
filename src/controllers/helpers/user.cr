@@ -93,13 +93,19 @@ module Fluence::Helpers::User
     Fluence::USERS.default || raise "No default user configured"
   end
 
+  # The path of the request as rules are written for it: the router ignores
+  # a slash at the end, but "/sitemap/" does not match a rule for "/sitemap".
+  def request_path : String
+    request.path.rstrip('/').presence || "/"
+  end
+
   # Whether visitors may register. The first user always may: nobody else
   # could add users.
   def registration_open? : Bool
     Fluence::OPTIONS.registration_open? || Fluence::USERS.list.empty?
   end
 
-  macro acl_permit!(perm, path = request.path)
+  macro acl_permit!(perm, path = request_path)
     uses_login_cookies
     if Fluence::ACL.permitted?(current_user, {{path}}, Acl::PERM[{{perm}}])
       Log.debug { "PERMITTED #{current_user.name} #{{{path}}} #{Acl::PERM[{{perm}}]}" }

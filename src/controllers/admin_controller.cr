@@ -68,7 +68,7 @@ class AdminController < ApplicationController
     acl_permit! :write
     attempt do
       group = params.body["group"]
-      path = params.body["path"]
+      path = rule_path params.body["path"]
       perm = Acl::PERM_STR[params.body["perm"]]
       Fluence::ACL.transaction! do |acls|
         acls.add group unless acls[group]?
@@ -106,6 +106,15 @@ class AdminController < ApplicationController
       flash["success"] = "ACL #{group} :: #{path} has been deleted."
     end
     redirect_to "#{Fluence::OPTIONS.admin_prefix}/acls"
+  end
+
+  # The *path* of a new rule. Those of pages are put into the form page URLs
+  # have ("/pages/My Page*" -> "/pages/my-page*"), or they would never match.
+  private def rule_path(path : String) : String
+    path = path.strip
+    prefix = "#{Fluence::OPTIONS.pages_prefix}/"
+    return path unless path.starts_with? prefix
+    prefix + path.lchop(prefix).split('*').join('*') { |part| Fluence::Page.sanitize part }
   end
 
   # Runs the block; a failure (missing form field, unknown group or

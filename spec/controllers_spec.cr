@@ -1611,3 +1611,26 @@ describe "guessing passwords" do
     end
   end
 end
+
+describe "ACL rules" do
+  it "apply to URLs with a slash at the end, and to pages as they are typed" do
+    with_each_storage do |_, _|
+      Fluence::ACL["guest"]["/sitemap"] = Acl::Perm::None
+      begin
+        {"/sitemap", "/sitemap/"}.each { |url| SpecClient.new.get(url).status_code.should eq 302 }
+      ensure
+        Fluence::ACL["guest"].delete "/sitemap"
+      end
+
+      Fluence::USERS.register! "ruler", "sekrit123", %w[user admin] unless Fluence::USERS.load!.find? "ruler"
+      admin = SpecClient.login "ruler", "sekrit123"
+      begin
+        admin.post "/admin/acls/create", {"group" => "guest", "path" => "/pages/Top Secret/*", "perm" => "none"}
+        admin.get("/admin/acls").body.should contain "ACL guest :: /pages/top-secret/* :: None has been added."
+        SpecClient.new.get("/pages/Top%20Secret/Plan").status_code.should eq 302
+      ensure
+        Fluence::ACL.transaction!(&.[]("guest").delete("/pages/top-secret/*"))
+      end
+    end
+  end
+end
