@@ -224,3 +224,35 @@ pre.diff .diff-meta { color: var(--bs-secondary-color); }
   background: var(--bs-tertiary-bg);
   color: var(--bs-body-color);
 }
+/* The token colors of highlight.min.css are made for a light background;
+   these are the same hues, lightened. */
+[data-bs-theme="dark"] .hljs-comment,
+[data-bs-theme="dark"] .hljs-punctuation,
+[data-bs-theme="dark"] .hljs-tag { color: #a3adb8; }
+[data-bs-theme="dark"] .hljs-tag .hljs-attr,
+[data-bs-theme="dark"] .hljs-tag .hljs-name { color: var(--bs-body-color); }
+[data-bs-theme="dark"] .hljs-deletion,
+[data-bs-theme="dark"] .hljs-number,
+[data-bs-theme="dark"] .hljs-quote,
+[data-bs-theme="dark"] .hljs-section,
+[data-bs-theme="dark"] .hljs-selector-class,
+[data-bs-theme="dark"] .hljs-selector-id,
+[data-bs-theme="dark"] .hljs-string,
+[data-bs-theme="dark"] .hljs-template-tag,
+[data-bs-theme="dark"] .hljs-title,
+[data-bs-theme="dark"] .hljs-type { color: #ffa198; }
+[data-bs-theme="dark"] .hljs-link,
+[data-bs-theme="dark"] .hljs-operator,
+[data-bs-theme="dark"] .hljs-regexp,
+[data-bs-theme="dark"] .hljs-selector-attr,
+[data-bs-theme="dark"] .hljs-selector-pseudo,
+[data-bs-theme="dark"] .hljs-symbol,
+[data-bs-theme="dark"] .hljs-template-variable,
+[data-bs-theme="dark"] .hljs-variable { color: #e6b0b0; }
+[data-bs-theme="dark"] .hljs-literal { color: #a9cf96; }
+[data-bs-theme="dark"] .hljs-addition,
+[data-bs-theme="dark"] .hljs-built_in,
+[data-bs-theme="dark"] .hljs-bullet,
+[data-bs-theme="dark"] .hljs-code { color: #7ee787; }
+[data-bs-theme="dark"] .hljs-meta { color: #79c0ff; }
+[data-bs-theme="dark"] .hljs-meta .hljs-string { color: #a5d6ff; }
