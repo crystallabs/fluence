@@ -93,17 +93,19 @@ Fluence.editor.discardDraft = function() {
 Fluence.editor.saveAndContinue = function(form) {
 	var summary = document.querySelector("input#input-summary");
 	var status = document.querySelector("span#save-status");
+	var sent = { body: editor.value(), summary: summary.value };
 	status.textContent = "Saving…";
 	fetch(form.action, {
 		method: "POST",
 		headers: Fluence.postHeaders(),
-		body: new URLSearchParams({ "body": editor.value(), "summary": summary.value, "continue": "1" })
+		body: new URLSearchParams({ "body": sent.body, "summary": sent.summary, "continue": "1" })
 	})
 		.then(function(response) { return response.json(); })
 		.then(function(result) {
 			if (result.success) {
-				Fluence.editor.dropDraft();
-				summary.value = "";
+				// What was typed in the meantime is not saved yet.
+				if (editor.value() === sent.body) Fluence.editor.dropDraft();
+				if (summary.value === sent.summary) summary.value = "";
 				status.textContent = "Saved " + new Date().toLocaleTimeString();
 			} else
 				status.textContent = "Not saved: " + (result.error || "unknown error");
