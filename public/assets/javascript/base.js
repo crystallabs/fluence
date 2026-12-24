@@ -22,6 +22,9 @@ Fluence.postHeaders = function() {
 	return { "Accept": "application/json", "X-CSRF-Token": meta ? meta.content : "" };
 }
 
+// Elements are looked up by tag and id: the headings of the page shown
+// have ids too ("# Attachments"), and come first in the document.
+
 // The EasyMDE instance of the page editor, once initialized.
 var editor;
 
@@ -82,8 +85,8 @@ Fluence.editor.discardDraft = function() {
 // for it. Returns false so the button does not submit the form (without
 // JavaScript the same button submits normally and the editor reopens).
 Fluence.editor.saveAndContinue = function(form) {
-	var summary = document.getElementById("input-summary");
-	var status = document.getElementById("save-status");
+	var summary = document.querySelector("input#input-summary");
+	var status = document.querySelector("span#save-status");
 	status.textContent = "Saving…";
 	fetch(form.action, {
 		method: "POST",
@@ -213,9 +216,9 @@ Fluence.editor.togglePreview = function(){
 	editor.togglePreview();
 	Fluence.editor.isPreviewActive = !Fluence.editor.isPreviewActive;
 	var editing = !Fluence.editor.isPreviewActive;
-	document.getElementById("button_toggle").textContent = editing ? "View" : "Edit";
-	document.getElementById("button_save").hidden = !editing;
-	document.getElementById("edit-extras").hidden = !editing;
+	document.querySelector("button#button_toggle").textContent = editing ? "View" : "Edit";
+	document.querySelector("button#button_save").hidden = !editing;
+	document.querySelector("div#edit-extras").hidden = !editing;
 	if (editing) Fluence.editor.startEditing();
 }
 
@@ -234,8 +237,8 @@ Fluence.deleteAttachment = function(button, name) {
 		.then(function(result) {
 			if (result.success) {
 				row.remove();
-				var none = document.getElementById("no-attachments");
-				if (none) none.hidden = document.getElementById("attachments").children.length > 0;
+				var none = document.querySelector("div#no-attachments");
+				if (none) none.hidden = document.querySelector("ul#attachments").children.length > 0;
 			} else
 				Fluence.markRowFailed(row, result.error);
 		})
@@ -276,7 +279,7 @@ Fluence.upload = function(form) {
 // matching the server-rendered rows in views/pages/show.slang.
 // A file uploaded again takes the place of its earlier row.
 Fluence.attachmentRow = function(name, url) {
-	document.querySelectorAll("#attachments a").forEach(function(link) {
+	document.querySelectorAll("ul#attachments a").forEach(function(link) {
 		if (link.getAttribute("href") === url) link.closest("li").remove();
 	});
 	var row = Fluence.appendAttachment(name, "");
@@ -322,8 +325,8 @@ Fluence.appendAttachment = function(name, extraClass) {
 	link.textContent = name;
 	row.appendChild(link);
 
-	var none = document.getElementById("no-attachments");
+	var none = document.querySelector("div#no-attachments");
 	if (none) none.hidden = true;
-	document.getElementById("attachments").appendChild(row);
+	document.querySelector("ul#attachments").appendChild(row);
 	return row;
 }
