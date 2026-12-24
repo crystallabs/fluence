@@ -197,7 +197,8 @@ abstract class Fluence::File
   end
 
   def self.title_to_slug(title : String) : String
-    title.gsub(/[^[:alnum:]\/]+/, "-").downcase
+    # In this order: "İ" becomes two characters, one of them not alphanumeric.
+    title.downcase.gsub(/[^[:alnum:]\/]+/, "-")
   end
 
   # Whether *name* is what `sanitize` makes of it, i.e. whether an entry

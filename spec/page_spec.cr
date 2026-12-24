@@ -187,3 +187,10 @@ describe "a page name taken by the wiki itself" do
     end
   end
 end
+
+describe "a page name with a capital dotted I" do
+  it "is the same after another round" do
+    name = Fluence::Page.new("İstanbul").name
+    Fluence::Page.new(name).name.should eq name
+  end
+end
