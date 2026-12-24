@@ -97,6 +97,28 @@ class Fluence::Page < Fluence::File
     Fluence::PAGES.children1 self
   end
 
+  # Names under which a page could not be opened, since the wiki has
+  # something else at their URL (see config/routes.cr).
+  RESERVED_NAMES = %w[search]
+
+  # Raises `Error403` if the page is about to get a reserved name. One that
+  # has it already (from a `git push`) can still be changed.
+  private def check_reserved!(page : Fluence::File)
+    if RESERVED_NAMES.includes?(page.name) && !page.exists?
+      raise Error403.new "The name '#{page.name}' is reserved"
+    end
+  end
+
+  def write(user : Fluence::User, body, summary : String? = nil, details : String? = nil)
+    check_reserved! self
+    super
+  end
+
+  def check_destination!(new_page : Fluence::File, overwrite : Bool)
+    check_reserved! new_page
+    super
+  end
+
   # Does any page exist below this one?
   def directory?
     !subpage_names.empty?

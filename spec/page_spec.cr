@@ -175,3 +175,15 @@ describe Fluence::Page do
     end
   end
 end
+
+describe "a page name taken by the wiki itself" do
+  it "is refused" do
+    with_each_storage do |_, _|
+      expect_raises(Fluence::Error403, "reserved") { Fluence::Page.new("Search").update! SPEC_USER, "x" }
+      page = Fluence::Page.new("a").update! SPEC_USER, "x"
+      expect_raises(Fluence::Error403, "reserved") { page.rename! SPEC_USER, "search" }
+      page.rename! SPEC_USER, "docs/search"
+      Fluence::PAGES.names.should eq %w[docs/search]
+    end
+  end
+end
