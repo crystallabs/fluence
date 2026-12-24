@@ -1483,3 +1483,21 @@ describe "attachments the user may not write to" do
     end
   end
 end
+
+describe "a new password that is too long" do
+  it "is refused, leaving the old one and the session as they are" do
+    with_each_storage do |_, _|
+      client = SpecClient.login "editor", "sekrit123"
+      change = ->(password : String) do
+        client.post "/users/password", {"current_password" => "sekrit123", "new_password" => password, "password_confirmation" => password}
+        client.get("/users/settings").body
+      end
+      change.call("x" * 73).should contain "The password is longer than 72 bytes."
+      Fluence::USERS.auth?("editor", "sekrit123").should_not be_nil
+
+      change.call("x" * 72).should contain "Your password has been changed."
+      Fluence::USERS.auth?("editor", "x" * 72).should_not be_nil
+      Fluence::USERS.transaction!(&.delete("editor"))
+    end
+  end
+end

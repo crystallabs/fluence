@@ -57,6 +57,9 @@ class Fluence::User
   # Fluence::User.new("admin", "password", %w(admin)).encrypt!.password # => "$2a$11$G2i2.Km1DRbJtqDBFRhKXuSn8IwNVt7AypAP328T1OYq0wBugkgCm"
   # ```
   def encrypt!
+    if @password.bytesize > Crypto::Bcrypt::PASSWORD_RANGE.end
+      raise Invalid.new "The password is longer than #{Crypto::Bcrypt::PASSWORD_RANGE.end} bytes"
+    end
     @password = Crypto::Bcrypt::Password.create(@password, cost: User.bcrypt_cost).to_s
     self
   end

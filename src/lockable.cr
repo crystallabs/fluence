@@ -12,8 +12,9 @@ abstract class Lockable
 
   # Executes some operation on the object under the lock, then saves it.
   # The content is always reloaded first, so edits made to the file by hand
-  # are never overwritten by the in-memory copy. Nothing is saved when the
-  # block raises, so a failed operation leaves the file as it was.
+  # are never overwritten by the in-memory copy. When the block or saving
+  # fails, the file is as it was, and is loaded again, so that nothing is
+  # left of the operation in memory either.
   #
   # ```
   # someLockableObject.transaction! { |obj| obj.update_operation(...) }
@@ -21,8 +22,13 @@ abstract class Lockable
   def transaction!(&)
     @lock.synchronize do
       load!
-      yield self
-      save!
+      begin
+        yield self
+        save!
+      rescue err
+        load!
+        raise err
+      end
     end
     self
   end

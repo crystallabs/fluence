@@ -110,11 +110,14 @@ class UsersController < ApplicationController
       Fluence::USERS.transaction! do |users|
         user = users[name].change_password! password
         token = user.issue_token!
-        session.string "user.password_id", user.password_id
       end
+      session.string "user.password_id", Fluence::USERS[name].password_id
       write_login_cookies name, token
       flash["success"] = "Your password has been changed. Other browsers will have to log in again."
     end
+    redirect_to "#{Fluence::OPTIONS.users_prefix}/settings"
+  rescue err : Fluence::User::Invalid
+    flash["danger"] = "Cannot change the password: #{err.message}."
     redirect_to "#{Fluence::OPTIONS.users_prefix}/settings"
   end
 
