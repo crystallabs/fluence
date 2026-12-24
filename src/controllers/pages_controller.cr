@@ -11,7 +11,6 @@ class PagesController < ApplicationController
     # the path as typed: /pages/Secret and /pages/secr%65t are "secret".
     page = Fluence::Page.new params.url["path"]
     acl_permit! :read, page.url
-    flash["danger"] = params.query["flash.danger"] if params.query["flash.danger"]?
     page.process! if page.exists?
 
     if params.query.has_key? "history"

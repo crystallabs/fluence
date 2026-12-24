@@ -1325,3 +1325,9 @@ describe "a homepage the user may not read" do
     end
   end
 end
+
+describe "flash messages" do
+  it "cannot be set through the URL" do
+    SpecClient.new.get("/pages/x?flash.danger=SPOOFED").body.should_not contain "SPOOFED"
+  end
+end
