@@ -181,14 +181,19 @@ class Fluence::Page < Fluence::File
     write user, updated, nil, "Rewrite the page's own links after renaming page #{old_name} -> #{@name}"
   end
 
+  private def pages_with_content(pages : Array(Page)) : Array({Page, String})
+    contents = storage.read_files pages.map(&.path)
+    pages.compact_map { |page| contents[page.path]?.try { |content| {page, content.scrub} } }
+  end
+
   # Rewrites markdown links resolving to *old_name*, and links to its
   # attachments (but not those under *keep*), in all other pages to point
   # at this page's current name.
   private def update_links(user : Fluence::User, old_name : String, keep : Array(String))
-    Fluence::PAGES.names.each do |name|
-      next if name == @name
-      page = Fluence::Page.new name
-      content = page.read rescue next
+    pages = Fluence::PAGES.names.reject(@name).map { |name| Fluence::Page.new name }
+    # In batches, so as not to hold the whole wiki in memory.
+    pages.each_slice(100).flat_map { |slice| pages_with_content slice }.each do |page, content|
+      name = page.name
       updated = Page::InternalLinks.rewrite_links content, name, old_name, @url
       updated = Page::InternalLinks.rewrite_prefix updated, media_url_for(old_name), media_url_for(@name), except: keep
       next if updated == content

@@ -82,6 +82,13 @@ module Fluence
     # Returns the content of the file at *path*, or raises `Error404`.
     abstract def read(path : String) : String
 
+    # Returns the contents of those of *paths* that exist.
+    def read_files(paths : Array(String)) : Hash(String, String)
+      ret = {} of String => String
+      paths.each { |path| ret[path] = read path if exists? path }
+      ret
+    end
+
     abstract def exists?(path : String) : Bool
 
     # Returns the size in bytes of the file at *path*, or nil if absent.

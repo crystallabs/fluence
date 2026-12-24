@@ -471,3 +471,14 @@ describe Fluence::File do
     Fluence::Media.new("p/.gitignore").name.should eq "p/.gitignore"
   end
 end
+
+describe Fluence::Storage do
+  it "reads several files at once" do
+    with_each_storage do |storage, _|
+      storage.read_files(["pages/a.md"]).should be_empty
+      contents = {"pages/a.md" => "a\n", "pages/b.md" => "", "pages/ü.md" => "x\u0000é", "media/c.bin" => "no newline"}
+      contents.each { |path, content| storage.write path, content, SPEC_USER, "m" }
+      storage.read_files(contents.keys + ["pages/none.md", "pages"]).should eq contents
+    end
+  end
+end

@@ -58,6 +58,23 @@ module Fluence
       output
     end
 
+    # Reads all files with one `git cat-file --batch`.
+    def read_files(paths : Array(String)) : Hash(String, String)
+      ret = {} of String => String
+      return ret if paths.empty?
+      rev = read_rev || return ret
+      found = files(rev, paths).to_a
+      output = IO::Memory.new git!(["cat-file", "--batch"],
+        input: IO::Memory.new(found.join('\n', &.[1].oid) + "\n"))
+      # Each object is "<oid> blob <size>\n<content>\n".
+      found.each do |path, file|
+        output.gets
+        ret[path] = output.read_string file.size
+        output.skip 1
+      end
+      ret
+    end
+
     def exists?(path : String) : Bool
       rev = read_rev || return false
       files(rev, [path]).has_key? path
