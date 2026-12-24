@@ -1670,3 +1670,28 @@ describe "a session that was ended" do
     end
   end
 end
+
+describe "malformed input" do
+  it "is answered with an error of the client rather than an internal one" do
+    with_each_storage do |_, _|
+      Fluence::Page.new("a").update! SPEC_USER, "# A\n"
+      Fluence::Media.new("a/f.txt").write SPEC_USER, "x"
+      client = SpecClient.login "editor", "sekrit123"
+      client.get("/pages/a?rev=%FF").status_code.should eq 302
+      client.get("/pages/a?diff=%FF").status_code.should eq 302
+      client.post("/pages/a", {"rename" => "1", "input-page-name" => "b%FF"}).headers["Location"].should eq "/pages/b-"
+
+      headers, body = multipart_upload "a", "f.txt", "content"
+      [body[0, body.size // 2], "garbage", ""].each do |part|
+        response = client.post "/media/upload", headers, part
+        response.status_code.should eq 400
+        JSON.parse(response.body)["success"].as_bool.should be_false
+      end
+      headers, body = multipart_upload "a\xFF", "f.txt", "content"
+      client.post("/media/upload", headers, body).status_code.should eq 200
+
+      json = HTTP::Headers{"Accept" => "application/json", "Content-Type" => "application/x-www-form-urlencoded"}
+      JSON.parse(client.post("/media/a/f.txt", json, "delete=1").body)["success"].as_bool.should be_false
+    end
+  end
+end

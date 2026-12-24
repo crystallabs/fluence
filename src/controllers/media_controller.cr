@@ -78,12 +78,11 @@ class MediaController < ApplicationController
   # the attachment belongs to.
   private def update_delete(media)
     error = nil
-    unless params.body["media-name"]?.to_s.strip.empty?
-      begin
-        media.delete current_user if media.exists?
-      rescue e
-        error = e.to_s
-      end
+    begin
+      raise "Missing form field: media-name" if params.body["media-name"]?.to_s.blank?
+      media.delete current_user if media.exists?
+    rescue e
+      error = e.message
     end
 
     if wants_json?
@@ -155,6 +154,9 @@ class MediaController < ApplicationController
     end
   rescue Fluence::LimitedIO::TooLarge
     upload_too_large
+  rescue HTTP::FormData::Error | MIME::Multipart::Error
+    @env.response.status_code = 400
+    {success: false, error: "The upload is incomplete or malformed."}.to_json
   end
 
   # Reads the parts of an upload, copying the (first) file into

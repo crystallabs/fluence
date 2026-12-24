@@ -15,9 +15,9 @@ class PagesController < ApplicationController
 
     if params.query.has_key? "history"
       show_history page
-    elsif rev = params.query["rev"]?
+    elsif rev = params.query["rev"]?.try(&.scrub)
       show_revision page, rev
-    elsif rev = params.query["diff"]?
+    elsif rev = params.query["diff"]?.try(&.scrub)
       show_diff page, rev
     else
       show_show page, Fluence::Media.new(page.name)

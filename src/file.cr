@@ -193,7 +193,7 @@ abstract class Fluence::File
   end
 
   def self.sanitize(text : String)
-    title_to_slug URI.decode(text)
+    title_to_slug URI.decode(text).scrub
   end
 
   def self.title_to_slug(title : String) : String
