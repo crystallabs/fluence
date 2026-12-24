@@ -42,6 +42,12 @@ class Fluence::User
   # registration and login in the suite would otherwise cost ~0.5 s.
   class_property bcrypt_cost : Int32 = Crypto::Bcrypt::DEFAULT_COST
 
+  # The longest password accepted, in bytes. Bcrypt takes 72, but before
+  # Crystal 1.22.1 one of them went to the terminating NUL. The limit is the
+  # same with every compiler, so that a password set in one build of Fluence
+  # also works in another.
+  MAX_PASSWORD_BYTESIZE = 71
+
   def initialize(@name, @password, @groups = [] of String)
     raise "Invalid name #{@name[0, 64]}" unless @name.matches? NAME # Security: Avoid escaping and injection of code
   end
@@ -59,8 +65,8 @@ class Fluence::User
   # Fluence::User.new("admin", "password", %w(admin)).encrypt!.password # => "$2a$11$G2i2.Km1DRbJtqDBFRhKXuSn8IwNVt7AypAP328T1OYq0wBugkgCm"
   # ```
   def encrypt!
-    if @password.bytesize > Crypto::Bcrypt::PASSWORD_RANGE.end
-      raise Invalid.new "The password is longer than #{Crypto::Bcrypt::PASSWORD_RANGE.end} bytes"
+    if @password.bytesize > MAX_PASSWORD_BYTESIZE
+      raise Invalid.new "The password is longer than #{MAX_PASSWORD_BYTESIZE} bytes"
     end
     @password = Crypto::Bcrypt::Password.create(@password, cost: User.bcrypt_cost).to_s
     self

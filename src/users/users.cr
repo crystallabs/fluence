@@ -120,7 +120,7 @@ class Fluence::Users < Lockable
   # Finds a user by its name and check the password.
   #
   # Returns nil if it fails, also for a password bcrypt does not accept
-  # (longer than 72 bytes).
+  # (one that is too long).
   def auth?(name : String, password : String) : User?
     user = find?(name)
     if user.try do |found|
