@@ -304,3 +304,19 @@ describe "Fluence::Storage#snapshot" do
     end
   end
 end
+
+describe Fluence::Storage do
+  it "keeps what git prints on stderr out of the results" do
+    with_each_storage do |storage, _|
+      storage.write "pages/a.md", "# A\n", SPEC_USER, "create a"
+      ENV["GIT_TRACE"] = "1" # makes every git command write to stderr
+      begin
+        storage.search("A", "pages").should eq ["pages/a.md"]
+        storage.write "pages/b.md", "# B\n", SPEC_USER, "create b"
+        storage.read("pages/b.md").should eq "# B\n"
+      ensure
+        ENV.delete "GIT_TRACE"
+      end
+    end
+  end
+end

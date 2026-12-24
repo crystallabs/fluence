@@ -166,15 +166,17 @@ module Fluence
       ret
     end
 
-    # Runs git against the repository; returns the status and combined output.
+    # Runs git against the repository; returns the status and its output.
+    # Error output is included only on failure (a warning on stderr must not
+    # end up in page content or object ids).
     protected def git(args : Array(String), env : Hash(String, String)? = nil,
                       input : IO = IO::Memory.new) : {Process::Status, String}
       full_env = {"GIT_DIR" => @repo}
       full_env.merge! env if env
-      output = IO::Memory.new
+      output, error = IO::Memory.new, IO::Memory.new
       status = Process.run("git", args, env: full_env, input: input,
-        output: output, error: output)
-      {status, output.to_s}
+        output: output, error: error)
+      {status, status.success? ? output.to_s : "#{error}#{output}"}
     end
 
     protected def git!(args : Array(String), env : Hash(String, String)? = nil,

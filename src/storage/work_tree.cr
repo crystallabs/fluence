@@ -122,12 +122,14 @@ module Fluence
       ret
     end
 
-    # Runs git in the working tree; returns the status and combined output.
+    # Runs git in the working tree; returns the status and its output.
+    # Error output is included only on failure (a warning on stderr must not
+    # end up in page content or paths).
     protected def git(args : Array(String), user : Fluence::User? = nil) : {Process::Status, String}
-      output = IO::Memory.new
+      output, error = IO::Memory.new, IO::Memory.new
       status = Process.run("git", args, env: git_env(user), chdir: @root,
-        output: output, error: output)
-      {status, output.to_s}
+        output: output, error: error)
+      {status, status.success? ? output.to_s : "#{error}#{output}"}
     end
 
     protected def git!(args : Array(String), user : Fluence::User? = nil) : String
