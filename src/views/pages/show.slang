@@ -30,7 +30,7 @@
         .col-6
           h6.section-title.mt-3 Attachments
           / Directory entries (attachments of subpages) carry no entry and are skipped.
-          - attachments = media.children1.values.compact_map(&.[1])
+          - attachments = media.children1.values.compact_map(&.[1]).select { |m| Fluence::ACL.permitted?(current_user, m.url, Acl::Perm::Read) }
           form#manage-attachments method="post"
             - if writable
               input type="hidden" name="authenticity_token" value=csrf_token
@@ -78,10 +78,10 @@
             .small.text-body-secondary None.
           - else
             ol
-              - page.intlinks.each do |linkspec|
-                - pg = Fluence::PAGES[linkspec[1]]? || Fluence::Page.new linkspec[1]
+              - titles = flatten_tree(tree).to_h { |node| {node.name, node.title} }
+              - page.intlinks.each do |_, name|
                 li
-                  a href="#{pg.url}" = pg.title
+                  a href="#{Fluence::OPTIONS.pages_prefix}/#{name}" = titles[name]? || ::File.basename(name)
         - if writable
           section#page-management
             h6.section-title

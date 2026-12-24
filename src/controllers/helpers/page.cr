@@ -25,13 +25,13 @@ module Fluence::Helpers::Page
     end
   end
 
-  # Builds the tree of all pages from the catalog in one pass, siblings
-  # ordered by name.
+  # Builds the tree of the pages the current user may read from the catalog
+  # in one pass, siblings ordered by name.
   def page_tree : Array(TreeNode)
     catalog_tree Fluence::PAGES, Fluence::OPTIONS.pages_prefix
   end
 
-  # Likewise for all media.
+  # Likewise for media.
   def media_tree : Array(TreeNode)
     catalog_tree Fluence::MEDIA, Fluence::OPTIONS.media_prefix
   end
@@ -40,7 +40,9 @@ module Fluence::Helpers::Page
     roots = [] of TreeNode
     index = {} of String => TreeNode
     titles = catalog.titles
+    user = current_user
     titles.keys.sort!.each do |name|
+      next unless Fluence::ACL.permitted?(user, "#{url_prefix}/#{name}", Acl::Perm::Read)
       siblings = roots
       path = ""
       parts = name.split '/'

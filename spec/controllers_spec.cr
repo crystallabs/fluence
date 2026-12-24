@@ -1255,3 +1255,34 @@ describe "operations on a page with its subpages" do
     end
   end
 end
+
+describe "names and titles of pages the visitor may not read" do
+  it "are left out of the menu, the sitemap, and the lists on a page" do
+    with_each_storage do |_, _|
+      Fluence::Page.new("open").update! SPEC_USER, "# Open\n[l](/pages/hidden/plan) [m](/pages/other)\n"
+      Fluence::Page.new("other").update! SPEC_USER, "# Other Title\n"
+      Fluence::Page.new("hidden/plan").update! SPEC_USER, "# Hidden Title\n"
+      Fluence::Media.new("open/hidden.txt").write SPEC_USER, "x"
+
+      body = SpecClient.new.get("/pages/open").body
+      body.should contain %(<a href="/pages/hidden/plan">Hidden Title</a>)
+      body.should contain "/media/open/hidden.txt"
+
+      Fluence::ACL["guest"]["/pages/hidden/*"] = Acl::Perm::None
+      Fluence::ACL["guest"]["/media/open/hidden*"] = Acl::Perm::None
+      begin
+        {"/pages/open", "/pages/open?history", "/sitemap", "/titles/none"}.each do |url|
+          body = SpecClient.new.get(url).body
+          body.should_not contain "Hidden Title"
+          body.should_not contain "/media/open/hidden.txt"
+          body.should contain "Other Title"
+        end
+        # The link itself is part of the content.
+        SpecClient.new.get("/pages/open").body.should contain %(<a href="/pages/hidden/plan">plan</a>)
+      ensure
+        Fluence::ACL["guest"].delete "/pages/hidden/*"
+        Fluence::ACL["guest"].delete "/media/open/hidden*"
+      end
+    end
+  end
+end
