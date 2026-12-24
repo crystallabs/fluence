@@ -33,15 +33,17 @@ class Fluence::User
   # User.new "regular", "password", %w(user guest)
   # ```
   # Accepted user names. The anchors are \\A and \\z on purpose: ^ and $
-  # would also accept a name followed by a newline.
-  NAME = /\A[A-Za-z0-9 _.-]+\z/
+  # would also accept a name followed by a newline. Spaces and (depending on
+  # its version) dots at either end are stripped by git, which would make
+  # the user's changes look like those of another one.
+  NAME = /\A(?![ .])[A-Za-z0-9 _.-]{1,64}(?<![ .])\z/
 
   # Work factor of bcrypt password hashes. Specs lower it, since every
   # registration and login in the suite would otherwise cost ~0.5 s.
   class_property bcrypt_cost : Int32 = Crypto::Bcrypt::DEFAULT_COST
 
   def initialize(@name, @password, @groups = [] of String)
-    raise "Invalid name #{@name}" unless @name.matches? NAME # Security: Avoid escaping and injection of code
+    raise "Invalid name #{@name[0, 64]}" unless @name.matches? NAME # Security: Avoid escaping and injection of code
   end
 
   protected def after_initialize

@@ -158,3 +158,14 @@ describe Lockable do
     end
   end
 end
+
+describe "user names" do
+  it "are limited to what git keeps as it is, and in length" do
+    ["alice", "J. R. Smith", "a", "x" * 64].each do |name|
+      Fluence::User.new(name, "password").name.should eq name
+    end
+    ["", " ", "alice ", " alice", "alice.", ".alice", "x" * 65].each do |name|
+      expect_raises(Exception, "Invalid name") { Fluence::User.new name, "password" }
+    end
+  end
+end
