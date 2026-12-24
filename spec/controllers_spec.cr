@@ -1706,3 +1706,23 @@ describe "text attachments" do
     end
   end
 end
+
+describe "a page with an @ and characters outside ASCII" do
+  it "can be saved and opened" do
+    with_each_storage do |_, _|
+      client = SpecClient.login "editor", "sekrit123"
+      client.post "/pages/contact", {"body" => "# Jörg\n\nJörg Müller: joerg@example.org, 5 € @ Größe – 茶 @\n"}
+      response = client.get "/pages/contact"
+      response.status_code.should eq 200
+      response.body.should contain "has been created"
+      SpecClient.new.get("/pages/contact").body.should contain %(Jörg Müller: <a href="mailto:joerg@example.org">joerg@example.org</a>, 5 € @ Größe – 茶 @)
+    end
+  end
+
+  it "can be opened even if it cannot be rendered" do
+    # The parser gives up on this one.
+    text = "[" + "<x>&" * 600_000
+    Fluence::Markdown.to_html(text).should eq "<pre>#{HTML.escape text}</pre>\n"
+    Fluence::Page::TableOfContent.toc(text).should be_empty
+  end
+end

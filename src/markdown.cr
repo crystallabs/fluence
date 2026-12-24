@@ -1,6 +1,20 @@
 require "markd"
 require "./page"
 
+# In a paragraph with an "@", markd tries to find an email address at every
+# byte, and fails with an error at those inside a character. Such characters
+# are plain text.
+class Markd::Parser::Inline
+  private def auto_link(node : Markd::Node)
+    if (byte = @text.byte_at?(@pos)) && byte >= 0x80 && (char = unicode_char_at?(@pos))
+      @pos += char.bytesize
+      node.append_child text(char)
+      return true
+    end
+    previous_def
+  end
+end
+
 # Renders page content — GitHub Flavored Markdown — to HTML via markd.
 # Internal links are plain markdown links ([title](/pages/name) or a
 # relative target), so no preprocessing pass is needed; see
@@ -48,9 +62,25 @@ struct Fluence::Markdown
   # ```
   # Fluence::Markdown.to_html("**GFM** with [a link](/pages/home)")
   # ```
+  #
+  # Content that makes the parser fail is shown as it is.
   def self.to_html(input : String) : String
     return "" if input.empty?
-    document = Markd::Parser.parse(input, MARKD_OPTIONS)
-    Renderer.new(MARKD_OPTIONS).render(document, nil)
+    Renderer.new(MARKD_OPTIONS).render(parse!(input), nil)
+  rescue err
+    Log.error(exception: err) { "Cannot render a page" }
+    "<pre>#{HTML.escape input}</pre>\n"
+  end
+
+  # The document tree of *input*. If the parser fails, the document is
+  # empty, so that the page can still be opened, and corrected.
+  def self.parse(input : String) : Markd::Node
+    parse! input
+  rescue
+    parse! ""
+  end
+
+  private def self.parse!(input : String) : Markd::Node
+    Markd::Parser.parse(input, MARKD_OPTIONS)
   end
 end

@@ -39,7 +39,7 @@ class Fluence::Page < Fluence::File
     # the result are exactly the ids of the rendered headings.
     def self.toc(content : String) : Toc
       toc = Toc.new
-      walker = Markd::Parser.parse(content, Fluence::Markdown::MARKD_OPTIONS).walker
+      walker = Fluence::Markdown.parse(content).walker
       while event = walker.next
         node, entering = event
         next unless entering && node.type.heading?
