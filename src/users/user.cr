@@ -1,4 +1,5 @@
 require "crypto/bcrypt/password"
+require "digest/sha256"
 require "../acl/entity"
 require "./settings"
 
@@ -82,6 +83,12 @@ class Fluence::User
   # Removes all remember-me tokens: no browser can log in by cookie anymore.
   def clear_tokens! : Nil
     @tokens.clear
+  end
+
+  # Identifies the current password without revealing its hash: sessions
+  # carry it, and end once it no longer matches.
+  def password_id : String
+    Digest::SHA256.hexdigest @password
   end
 
   # Sets a new (plain text) password, stored encrypted, and clears the

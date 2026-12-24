@@ -1286,3 +1286,19 @@ describe "names and titles of pages the visitor may not read" do
     end
   end
 end
+
+describe "sessions after a password change" do
+  it "end in every browser but the one that changed it" do
+    client = SpecClient.login "resetter", "sekrit123"
+    other = SpecClient.new
+    other.post "/users/login", {"username" => "resetter", "password" => "sekrit123"}
+    other.get("/users/settings").status_code.should eq 200
+
+    client.post "/users/password", {"current_password" => "sekrit123", "new_password" => "fresh123", "password_confirmation" => "fresh123"}
+    client.get("/users/settings").status_code.should eq 200
+    other.get("/users/settings").headers["Location"].should eq "/users/login"
+
+    Fluence::USERS.transaction!(&.[]("resetter").change_password!("again123"))
+    client.get("/users/settings").headers["Location"].should eq "/users/login"
+  end
+end

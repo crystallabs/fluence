@@ -27,7 +27,7 @@ class UsersController < ApplicationController
       redirect_to "#{Fluence::OPTIONS.users_prefix}/login"
     else
       flash["success"] = "You are now logged in as user '#{user.name}'."
-      start_session_for user.name
+      start_session_for user
       set_login_cookies_for(user.name)
       redirect_to Fluence::OPTIONS.homepage
     end
@@ -100,10 +100,14 @@ class UsersController < ApplicationController
     elsif password != params.body["password_confirmation"]?
       flash["danger"] = "The new password and its confirmation do not match."
     else
-      # Cookies issued under the old password stop working everywhere;
-      # this browser gets a fresh one.
+      # Cookies and sessions started under the old password stop working
+      # everywhere; this browser gets fresh ones.
       token = ""
-      Fluence::USERS.transaction! { |users| token = users[name].change_password!(password).issue_token! }
+      Fluence::USERS.transaction! do |users|
+        user = users[name].change_password! password
+        token = user.issue_token!
+        session.string "user.password_id", user.password_id
+      end
       write_login_cookies name, token
       flash["success"] = "Your password has been changed. Other browsers will have to log in again."
     end
@@ -114,6 +118,7 @@ class UsersController < ApplicationController
   # logged in.
   private def signed_in!
     uses_login_cookies
+    current_user # ends a session that is no longer valid
     return true if user_signed_in?
     flash["info"] = "Please log in to change your settings."
     redirect_to "#{Fluence::OPTIONS.users_prefix}/login"

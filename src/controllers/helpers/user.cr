@@ -25,7 +25,7 @@ module Fluence::Helpers::User
     unless user_signed_in?
       if (name = cookies["user.name"]?) && (token = cookies["user.token"]?)
         if user = Fluence::USERS.auth_token?(name.value, token.value)
-          start_session_for user.name
+          start_session_for user
           set_login_cookies_for(user.name, replacing: token.value)
         else
           Log.debug { "Invalid cookies credentials" }
@@ -40,10 +40,11 @@ module Fluence::Helpers::User
   # had before logging in (possibly planted by an attacker) is never
   # kept. The flash is read first so pending messages survive into the
   # new session (it is committed to it after the action).
-  def start_session_for(username : String)
+  def start_session_for(user : Fluence::User)
     flash
     session.reset
-    session.string("user.name", username)
+    session.string("user.name", user.name)
+    session.string("user.password_id", user.password_id)
   end
 
   # The remember-me token of this browser: the one set by this response
@@ -77,13 +78,13 @@ module Fluence::Helpers::User
   end
 
   # The signed-in `Fluence::User`, else the default user (guest). A session
-  # naming an account that no longer exists (deleted by an admin) is ended,
-  # so the request proceeds as guest instead of failing.
+  # naming an account that no longer exists (deleted by an admin), or
+  # started under a password changed since, is ended, so the request
+  # proceeds as guest.
   def current_user : Fluence::User
     if name = user_signed_in?
-      if user = Fluence::USERS.find?(name)
-        return user
-      end
+      user = Fluence::USERS.find? name
+      return user if user && session.string?("user.password_id") == user.password_id
       session.destroy
       delete_login_cookies
     end
