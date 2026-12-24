@@ -137,8 +137,8 @@ class PagesController < ApplicationController
     pages = [main_page]
     if subtree
       pages += subtree_of main_page
-      return unless subtree_writable! main_page, pages
     end
+    return unless writable! main_page, pages
     # TODO: if input-page-name does not begin with /, do relative rename to the current path
 
     page = main_page
@@ -169,8 +169,8 @@ class PagesController < ApplicationController
   # attachments move to, and there must be no page yet, unless it is to be
   # overwritten.
   private def check_rename!(page, new_page, overwrite : Bool)
-    destinations = [new_page.url]
-    destinations << Fluence::Media.new(new_page.name).url unless page.attachment_paths.empty?
+    old_url, new_url = {page, new_page}.map { |entry| Fluence::Media.new(entry.name).url }
+    destinations = [new_page.url] + attachment_urls(page).map { |url| new_url + url.lchop(old_url) }
     destinations.each do |url|
       unless Fluence::ACL.permitted?(current_user, url, Acl::Perm::Write)
         raise Fluence::Error403.new "You are not permitted to write to '#{url}'."
@@ -184,8 +184,8 @@ class PagesController < ApplicationController
       pages = [main_page]
       if params.body["input-page-subtree"]?
         pages += subtree_of main_page
-        return unless subtree_writable! main_page, pages
       end
+      return unless writable! main_page, pages
 
       pages.each do |page|
         page.delete current_user if page.exists?
@@ -286,15 +286,25 @@ class PagesController < ApplicationController
     render "titles.slang"
   end
 
-  # Whether the user may write to all *pages*, the subtree of *main_page*;
-  # if not, a flash and a redirect are queued. Which pages are protected is
-  # not told, since the user may not be permitted to know of them.
-  private def subtree_writable!(main_page, pages) : Bool
+  # Whether the user may write to all *pages* (*main_page* and perhaps its
+  # subpages) and their attachments; if not, a flash and a redirect are
+  # queued. Which ones are protected is not told, since the user may not be
+  # permitted to know of them.
+  private def writable!(main_page, pages) : Bool
     user = current_user
-    return true if pages.all? { |page| Fluence::ACL.permitted?(user, page.url, Acl::Perm::Write) }
-    flash["danger"] = "You are not permitted to write to all subpages of '#{main_page.name}'."
+    protected_entries = if !pages.all? { |page| Fluence::ACL.permitted?(user, page.url, Acl::Perm::Write) }
+                          "subpages"
+                        elsif !pages.all? { |page| attachment_urls(page).all? { |url| Fluence::ACL.permitted?(user, url, Acl::Perm::Write) } }
+                          "attachments"
+                        end
+    return true unless protected_entries
+    flash["danger"] = "You are not permitted to write to all #{protected_entries} of '#{main_page.name}'."
     redirect_to main_page.url
     false
+  end
+
+  private def attachment_urls(page) : Array(String)
+    page.attachment_paths.map { |path| "#{Fluence::OPTIONS.media_prefix}/#{path.lchop "media/"}" }
   end
 
   private def subtree_of(page)

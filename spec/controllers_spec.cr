@@ -1450,3 +1450,36 @@ describe "a settings form that is sent slowly" do
     end
   end
 end
+
+describe "attachments the user may not write to" do
+  it "are not replaced, deleted, or moved along with their page" do
+    with_each_storage do |_, _|
+      client = SpecClient.login "editor", "sekrit123"
+      Fluence::Page.new("report").update! SPEC_USER, "# Report\n"
+      Fluence::Page.new("mine").update! SPEC_USER, "# Mine\n"
+      Fluence::Media.new("report/a.txt").write SPEC_USER, "original"
+      Fluence::Media.new("mine/a.txt").write SPEC_USER, "mine"
+
+      Fluence::ACL["user"]["/media/report/*"] = Acl::Perm::Read
+      begin
+        headers, body = multipart_upload "report", "a.txt", "replaced"
+        client.post("/media/upload", headers, body).body.should contain "not permitted"
+
+        client.post "/pages/report", {"delete" => "delete", "input-page-name" => "report"}
+        client.post "/pages/report", {"rename" => "rename", "input-page-name" => "taken"}
+        client.get("/pages/report").body.should contain "You are not permitted to write to all attachments of"
+        # ...nor by those of another page.
+        client.post "/pages/mine", {"rename" => "rename", "input-page-name" => "report", "input-page-overwrite" => "on"}
+
+        Fluence::PAGES.names.should eq %w[mine report]
+        Fluence::MEDIA.names.should eq %w[mine/a.txt report/a.txt]
+        Fluence::Media.new("report/a.txt").read.should eq "original"
+      ensure
+        Fluence::ACL["user"].delete "/media/report/*"
+      end
+
+      client.post "/pages/report", {"delete" => "delete", "input-page-name" => "report"}
+      Fluence::MEDIA.names.should eq %w[mine/a.txt]
+    end
+  end
+end

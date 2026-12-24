@@ -191,6 +191,10 @@ class MediaController < ApplicationController
         end
         begin
           media = Fluence::Media.new "#{pagename}/#{filename}"
+          unless Fluence::ACL.permitted?(current_user, media.url, Acl::Perm::Write)
+            error = "You are not permitted to access this resource (#{media.url}, write)."
+            next
+          end
           IO.copy part.body, tempfile
         rescue e : Fluence::Error403
           error = e.message
