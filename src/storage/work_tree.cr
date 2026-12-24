@@ -29,7 +29,8 @@ module Fluence
     end
 
     def exists?(path : String) : Bool
-      ::File.file? abs(path)
+      file = abs path
+      ::File.file?(file) && inside?(file)
     end
 
     def size(path : String) : Int64?
@@ -40,7 +41,7 @@ module Fluence
       dir = abs(prefix)
       return [] of String unless ::Dir.exists? dir
       ::Dir.glob(::File.join(dir, "**", "*"))
-        .select { |file| ::File.file? file }
+        .select { |file| ::File.file?(file) && inside?(file) }
         .map(&.lchop(@root).lchop("/"))
         .sort!
     end
@@ -48,6 +49,7 @@ module Fluence
     def write(path : String, content : String | IO, user : Fluence::User, message : String)
       @lock.synchronize do
         file = abs(path)
+        check_writable! path
         ::Dir.mkdir_p ::File.dirname(file)
         case content
         in String then ::File.write file, content
@@ -71,6 +73,7 @@ module Fluence
     def rename(moves : Array({String, String}), user : Fluence::User, message : String)
       @lock.synchronize do
         moves.each { |old_path, _| raise Error404.new "No such file: #{old_path}" unless exists? old_path }
+        moves.each { |_, new_path| check_writable! new_path }
         moves.each do |old_path, new_path|
           ::Dir.mkdir_p ::File.dirname(abs(new_path))
           ::File.rename abs(old_path), abs(new_path)
@@ -156,6 +159,29 @@ module Fluence
         ::Dir.delete dir
         dir = ::File.dirname dir
       end
+    end
+
+    # Whether *file*, which must exist, really lives in the checkout. A
+    # pushed commit can contain symbolic links, and following one out of
+    # the checkout (or into .git) would expose or overwrite files of the
+    # host, such as meta/users.
+    private def inside?(file : String) : Bool
+      root = ::File.realpath @root
+      real = ::File.realpath file
+      return true if real == root
+      real.starts_with?("#{root}/") && real != "#{root}/.git" && !real.starts_with?("#{root}/.git/")
+    rescue ::File::Error
+      false
+    end
+
+    # Raises `Error403` if writing *path* would follow a symbolic link out
+    # of the checkout (see `#inside?`).
+    private def check_writable!(path : String)
+      existing = abs path
+      until ::File.exists?(existing) || ::File.symlink?(existing)
+        existing = ::File.dirname existing
+      end
+      raise Error403.new "Out of the wiki directory: #{path}" unless inside? existing
     end
 
     private def abs(path : String) : String

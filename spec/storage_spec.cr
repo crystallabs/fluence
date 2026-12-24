@@ -391,3 +391,35 @@ describe Fluence::Storage do
     end
   end
 end
+
+describe Fluence::Storage::WorkTree do
+  it "does not follow symbolic links out of the checkout" do
+    with_worktree do |storage, root|
+      outside = File.tempname("fluence-spec-outside")
+      Dir.mkdir_p outside
+      begin
+        File.write File.join(outside, "secret.md"), "secret"
+        storage.write "pages/a.md", "a", SPEC_USER, "create a"
+        File.symlink File.join(outside, "secret.md"), File.join(root, "pages/file.md")
+        File.symlink outside, File.join(root, "pages/dir")
+        File.symlink File.join(root, ".git/config"), File.join(root, "pages/git.md")
+        File.symlink "a.md", File.join(root, "pages/alias.md")
+
+        {"pages/file.md", "pages/dir/secret.md", "pages/git.md"}.each do |path|
+          storage.exists?(path).should be_false
+          expect_raises(Fluence::Error404) { storage.read path }
+          expect_raises(Fluence::Error403) { storage.write path, "x", SPEC_USER, "m" }
+        end
+        expect_raises(Fluence::Error403) { storage.write "pages/dir/new/b.md", "x", SPEC_USER, "m" }
+        expect_raises(Fluence::Error403) { storage.rename "pages/a.md", "pages/dir/a.md", SPEC_USER, "m" }
+        File.read(File.join(outside, "secret.md")).should eq "secret"
+        Dir.children(outside).should eq ["secret.md"]
+
+        storage.read("pages/alias.md").should eq "a"
+        storage.list("pages").should eq ["pages/a.md", "pages/alias.md"]
+      ensure
+        FileUtils.rm_rf outside
+      end
+    end
+  end
+end
