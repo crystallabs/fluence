@@ -97,7 +97,11 @@ class UsersController < ApplicationController
     acl_permit! :read
     name = current_user.name
     password = params.body["new_password"]?.to_s
-    if Fluence::USERS.auth!(name, params.body["current_password"]?.to_s).nil?
+    address = request.remote_address
+    if Fluence::LOGIN_THROTTLE.blocked?(address, name)
+      flash["danger"] = "Too many failed attempts. Please try again later."
+    elsif Fluence::USERS.auth!(name, params.body["current_password"]?.to_s).nil?
+      Fluence::LOGIN_THROTTLE.failure!(address, name)
       flash["danger"] = "The current password is not correct."
     elsif password.empty?
       flash["danger"] = "The new password cannot be empty."

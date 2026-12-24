@@ -1590,3 +1590,24 @@ describe "a private wiki" do
     end
   end
 end
+
+describe "guessing passwords" do
+  it "is throttled in the settings too" do
+    with_each_storage do |_, _|
+      throttle = Fluence::LOGIN_THROTTLE
+      throttle.clear
+      begin
+        client = SpecClient.login "editor", "sekrit123"
+        client.remote_address = Socket::IPAddress.new "192.0.2.9", 40000
+        change = ->(current : String) do
+          client.post "/users/password", {"current_password" => current, "new_password" => "changed1", "password_confirmation" => "changed1"}
+          client.get("/users/settings").body
+        end
+        throttle.limit.times { change.call("wrong").should contain "The current password is not correct." }
+        change.call("sekrit123").should contain "Too many failed attempts."
+      ensure
+        throttle.clear
+      end
+    end
+  end
+end
