@@ -25,8 +25,8 @@ class Acl::Path
     !!@regex.as(Regex).match other_path
   end
 
-  def to_s
-    @value
+  def to_s(io : IO) : Nil
+    io << @value
   end
 
   def size

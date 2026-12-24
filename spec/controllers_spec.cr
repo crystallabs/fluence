@@ -1342,3 +1342,25 @@ describe "sessions of anonymous readers" do
     end
   end
 end
+
+describe "admin pages" do
+  it "name the ACL to be deleted and ignore blank group names" do
+    Fluence::USERS.transaction! do |users|
+      users.add Fluence::User.new("ui-admin", "sekrit123", %w[user admin]).encrypt!
+    end
+    admin = SpecClient.new
+    admin.post "/users/login", {"username" => "ui-admin", "password" => "sekrit123"}
+    Fluence::ACL.transaction! { |acls| acls["guest"]["/it's/*"] = Acl::Perm::Read }
+    begin
+      body = admin.get("/admin/acls").body
+      body.should contain "return confirm(&quot;Really delete the ACL `guest :: /pages/*`?&quot;)"
+      body.should contain "`guest :: /it&#39;s/*`"
+
+      admin.post "/admin/users/create", {"username" => "ui-user", "password" => "sekrit123", "groups" => "user, , user,"}
+      Fluence::USERS.load!["ui-user"].groups.should eq %w[user]
+    ensure
+      Fluence::ACL.transaction!(&.["guest"].delete("/it's/*"))
+      Fluence::USERS.transaction! { |users| %w[ui-admin ui-user].each { |name| users.delete name if users[name]? } }
+    end
+  end
+end

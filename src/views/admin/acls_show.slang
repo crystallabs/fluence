@@ -54,7 +54,7 @@
                       button.btn.btn-outline-success type="submit" name="change" value="write" Write
                       button.btn.btn-outline-info type="submit" name="change" value="read" Read
                       button.btn.btn-outline-warning type="submit" name="change" value="none" None
-                  form.d-inline.ms-2 method="post" action="#{Fluence::OPTIONS.admin_prefix}/acls/delete" onsubmit="return confirm('Really delete the ACL `#{group.name} :: #{path}`?')"
+                  form.d-inline.ms-2 method="post" action="#{Fluence::OPTIONS.admin_prefix}/acls/delete" onsubmit="return confirm(#{HTML.escape "Really delete the ACL `#{group.name} :: #{path}`?".to_json})"
                     input type="hidden" name="authenticity_token" value=csrf_token
                     input type="hidden" name="group" value=group.name
                     input type="hidden" name="path" value=path.to_s
