@@ -41,7 +41,7 @@ class Fluence::Users < Lockable
 
   # save the users into the file
   def save!
-    ::File.write @file, to_yaml, perm: 0o600
+    write_file @file, to_yaml, perm: 0o600
   end
 
   # add a user to the list

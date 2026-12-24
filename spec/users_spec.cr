@@ -137,3 +137,24 @@ describe Fluence::Users do
     users.load!.list.should be_empty
   end
 end
+
+describe Lockable do
+  it "replaces the file in one step, keeping links and permissions" do
+    dir = File.tempname("fluence-spec-meta")
+    Dir.mkdir_p dir
+    begin
+      real, link = File.join(dir, "acl"), File.join(dir, "link")
+      File.write real, "", perm: 0o640
+      File.chmod real, 0o640
+      File.symlink "acl", link
+      Acl::Groups.new(link).transaction!(&.add("g"))
+
+      File.symlink?(link).should be_true
+      Acl::Groups.new(real).load!["g"]?.should_not be_nil
+      (File.info(real).permissions.value & 0o777).should eq 0o640
+      Dir.children(dir).sort!.should eq %w[acl link]
+    ensure
+      FileUtils.rm_rf dir
+    end
+  end
+end

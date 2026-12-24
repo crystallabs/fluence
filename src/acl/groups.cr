@@ -23,7 +23,7 @@ class Acl::Groups < Lockable
   end
 
   def save!
-    File.write(@file, to_yaml)
+    write_file @file, to_yaml
     self
   end
 
