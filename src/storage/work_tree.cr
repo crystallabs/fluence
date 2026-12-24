@@ -83,15 +83,14 @@ module Fluence
       end
     end
 
-    def rename(moves : Array({String, String}), user : Fluence::User, message : String, overwrite : Bool = true)
+    def rename(moves : Array({String, String}), user : Fluence::User, message : String)
       @lock.synchronize do
         moves.each { |old_path, _| raise Error404.new "No such file: #{old_path}" unless exists? old_path }
         moves.each { |_, new_path| check_writable! new_path }
-        check_moves!(moves, overwrite) do |paths|
+        check_moves!(moves) do |paths|
           paths.select { |path| ::File.exists? abs(path) }.to_h { |path| {path, !::Dir.exists?(abs(path))} }
         end
-        replaced = moves.map(&.[1]).select { |path| exists? path }
-        set_aside(moves.map(&.[0]) | replaced) do |aside|
+        set_aside(moves.map(&.[0])) do |aside|
           placed = [] of {String, String}
           begin
             moves.each do |old_path, new_path|
@@ -133,8 +132,8 @@ module Fluence
     end
 
     # Takes the files at *paths* out of the way for the duration of the
-    # block, which gets their temporary places, and then deletes what is
-    # left there. If the block raises, everything is put back, so that a
+    # block, which gets their temporary places, and then deletes those it
+    # has not moved on. If the block raises, everything is put back, so that a
     # failed operation leaves no uncommitted changes behind.
     private def set_aside(paths : Array(String), &)
       dir = ::File.join @root, ".fluence-#{Random::Secure.hex 8}"

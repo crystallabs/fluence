@@ -125,11 +125,11 @@ module Fluence
       end
     end
 
-    def rename(moves : Array({String, String}), user : Fluence::User, message : String, overwrite : Bool = true)
+    def rename(moves : Array({String, String}), user : Fluence::User, message : String)
       @lock.synchronize do
         retrying_conflict do
           files = existing_files moves.map(&.[0])
-          check_moves!(moves, overwrite) { |paths| entries("HEAD", paths).transform_values { |entry| !entry.nil? } }
+          check_moves!(moves) { |paths| entries("HEAD", paths).transform_values { |entry| !entry.nil? } }
           commit(user, message) do |index_env|
             index_remove files, index_env
             index_add moves.to_h { |old_path, new_path| {new_path, files[old_path]} }, index_env

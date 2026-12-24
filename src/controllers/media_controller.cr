@@ -65,7 +65,7 @@ class MediaController < ApplicationController
           return
         end
 
-        main_page.rename! current_user, new_main_name, !!params.body["input-page-overwrite"]?
+        main_page.rename! current_user, new_main_name
         flash["success success-#{old_name}"] = "Media #{old_name} has been renamed to #{main_page.name}"
       rescue e : Fluence::Media::AlreadyExists | Fluence::Error
         flash["danger danger-#{main_page.name}"] = e.to_s

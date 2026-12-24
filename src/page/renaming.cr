@@ -34,15 +34,16 @@ class Fluence::Page < Fluence::File
       urls pages.values, attachments.values
     end
 
-    # Moves everything, or raises: `AlreadyExists` if there is something at
-    # one of the new names, unless it is to be overwritten. Links in the
-    # moved pages are updated so that they lead where they did before; with
+    # Moves everything, or raises, `AlreadyExists` if there is a page at one
+    # of the new names: that one has to be deleted first, and with it go its
+    # attachments, which would mix with the moved ones. Links in the moved
+    # pages are updated so that they lead where they did before; with
     # *intlinks*, those in all other pages the user may write to as well.
-    def run!(user : Fluence::User, overwrite = false, intlinks = false)
-      check! overwrite
+    def run!(user : Fluence::User, intlinks = false)
+      check!
       moves = paths(pages.keys, attachments.keys).zip paths(pages.values, attachments.values)
       along = moves[1..].join { |old_path, new_path| "\n  #{old_path} -> #{new_path}" }
-      storage.rename moves, user, "Rename page #{@old_name} -> #{@new_name}#{"\n\nMoved along:#{along}" unless along.empty?}", overwrite
+      storage.rename moves, user, "Rename page #{@old_name} -> #{@new_name}#{"\n\nMoved along:#{along}" unless along.empty?}"
       update_links user, intlinks
     end
 
@@ -64,17 +65,16 @@ class Fluence::Page < Fluence::File
         attachment_names.map { |name| "#{Fluence::OPTIONS.media_prefix}/#{name.scrub}" }
     end
 
-    private def check!(overwrite : Bool)
+    private def check!
       if @old_name == @new_name
         raise AlreadyExists.new "Old and new name are the same, renaming not possible."
       end
       new_page = Page.new @new_name
       new_page.check_reserved!
-      return if overwrite
       taken = pages.values - pages.keys
       taken &= Fluence::PAGES.names(@new_name) + (new_page.exists? ? [@new_name] : [] of String)
       if name = taken.first?
-        raise AlreadyExists.new %Q(Destination exists and overwriting was not requested. Do you want to visit the page #{name} instead?)
+        raise AlreadyExists.new "There is a page '#{name}' already. To use that name, delete or rename it first."
       end
     end
 

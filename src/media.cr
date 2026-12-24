@@ -70,13 +70,13 @@ class Fluence::Media < Fluence::File
 
   # Renames the media without modifying the current Media object.
   # Returns the new Media object.
-  def rename(user : Fluence::User, new_name, overwrite = false)
-    rename_to Media.new(new_name), user, overwrite
+  def rename(user : Fluence::User, new_name)
+    rename_to Media.new(new_name), user
   end
 
   # Renames the media, updates self, and returns self
-  def rename!(user : Fluence::User, new_name, overwrite = false)
-    new_page = rename user, new_name, overwrite
+  def rename!(user : Fluence::User, new_name)
+    new_page = rename user, new_name
     @path = new_page.path
     @name = new_page.name
     @url = new_page.url

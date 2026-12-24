@@ -145,9 +145,9 @@ class Fluence::Page < Fluence::File
 
   # Renames the page together with its attachments, updates self, and
   # returns self; see `Renaming`, which also renames subpages.
-  def rename!(user : Fluence::User, new_name : String, overwrite = false, intlinks = false)
+  def rename!(user : Fluence::User, new_name : String, intlinks = false)
     renaming = Renaming.new self, new_name
-    renaming.run! user, overwrite, intlinks
+    renaming.run! user, intlinks
     new_page = Page.new renaming.pages[@name]
     @path = new_page.path
     @name = new_page.name

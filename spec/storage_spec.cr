@@ -629,19 +629,17 @@ describe "a repository with SHA-256 object ids" do
 end
 
 describe Fluence::Storage do
-  it "does not replace files on rename unless asked to, nor directories by files" do
+  it "does not replace files or directories on rename" do
     with_each_storage do |storage, _|
       {"media/a", "media/b", "media/dir/c"}.each { |path| storage.write path, path, SPEC_USER, "Add" }
-      expect_raises(Fluence::Error409, "media/b") { storage.rename [{"media/a", "media/b"}], SPEC_USER, "Rename", overwrite: false }
-      expect_raises(Fluence::Error, "media/dir") { storage.rename "media/a", "media/dir", SPEC_USER, "Rename" }
-      expect_raises(Fluence::Error, "media/b") { storage.rename "media/a", "media/b/a", SPEC_USER, "Rename" }
+      expect_raises(Fluence::Error, "a file named media/b already") { storage.rename "media/a", "media/b", SPEC_USER, "Rename" }
+      expect_raises(Fluence::Error, "a directory named media/dir already") { storage.rename "media/a", "media/dir", SPEC_USER, "Rename" }
+      expect_raises(Fluence::Error, "a file named media/b already") { storage.rename "media/a", "media/b/a", SPEC_USER, "Rename" }
       storage.list("media").should eq %w[media/a media/b media/dir/c]
 
-      storage.rename [{"media/a", "media/b"}, {"media/b", "media/a"}], SPEC_USER, "Swap", overwrite: false
+      storage.rename [{"media/a", "media/b"}, {"media/b", "media/a"}], SPEC_USER, "Swap"
       storage.read("media/a").should eq "media/b"
-      storage.rename [{"media/a", "media/b"}], SPEC_USER, "Replace"
-      storage.list("media").should eq %w[media/b media/dir/c]
-      storage.read("media/b").should eq "media/b"
+      storage.read("media/b").should eq "media/a"
     end
   end
 
@@ -685,7 +683,7 @@ describe Fluence::Storage do
       File.write File.join(storage.root, ".git/hooks/pre-commit"), "#!/bin/sh\necho refused >&2; exit 1\n", perm: 0o755
 
       expect_raises(Fluence::Error, "refused") { storage.delete ["media/d/a", "media/c"], SPEC_USER, "Delete" }
-      expect_raises(Fluence::Error, "refused") { storage.rename [{"media/d/a", "media/c"}, {"media/d/b", "media/e/b"}], SPEC_USER, "Rename" }
+      expect_raises(Fluence::Error, "refused") { storage.rename [{"media/d/a", "media/d/b"}, {"media/d/b", "media/e/b"}], SPEC_USER, "Rename" }
       expect_raises(Fluence::Error, "refused") { storage.update(["media/c"], SPEC_USER, "Update") { "new" } }
 
       storage.list("media").should eq %w[media/c media/d/a media/d/b]

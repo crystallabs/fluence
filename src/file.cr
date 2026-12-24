@@ -167,16 +167,16 @@ abstract class Fluence::File
 
   # Renames this entry's content to *new_page*'s location, committing to
   # git. Neither object is mutated; use the subclasses' `rename!` for that.
-  protected def rename_to(new_page : Fluence::File, user : Fluence::User, overwrite = false)
+  protected def rename_to(new_page : Fluence::File, user : Fluence::User)
     jail!
     new_page.jail!
     if name == new_page.name
       raise AlreadyExists.new "Old and new name are the same, renaming not possible."
     end
-    if new_page.exists? && !overwrite
-      raise AlreadyExists.new %Q(Destination exists and overwriting was not requested. Do you want to visit the page #{new_page.name} instead?)
+    if new_page.exists?
+      raise AlreadyExists.new "There is a #{kind} '#{new_page.name}' already. To use that name, delete or rename it first."
     end
-    storage.rename [{@path, new_page.path}], user, commit_message("Rename #{kind} #{@name} -> #{new_page.name}"), overwrite
+    storage.rename [{@path, new_page.path}], user, commit_message("Rename #{kind} #{@name} -> #{new_page.name}")
     new_page
   end
 

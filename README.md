@@ -81,7 +81,7 @@ Each page links to its history (`/pages/<name>?history`): the list of commits th
 
 ## Renaming and deleting pages
 
-Renaming a page moves its attachments (`media/<name>/...`) along with it in the same commit, and so its subpages and their attachments if these are to be renamed too. Links in the moved pages, relative ones included, are then updated to lead where they did before; with "Update links" checked, so are links to them in other pages, except in those the user may not write to. Deleting a page deletes its attachments in the same commit. If subpages are not included, they keep their attachments in both cases.
+Renaming a page moves its attachments (`media/<name>/...`) along with it in the same commit, and so its subpages and their attachments if these are to be renamed too. Links in the moved pages, relative ones included, are then updated to lead where they did before; with "Update links" checked, so are links to them in other pages, except in those the user may not write to. A page is never renamed over an existing one: that one has to be deleted or renamed first. Deleting a page deletes its attachments in the same commit. If subpages are not included, they keep their attachments in both cases.
 
 ## Pages by title
 

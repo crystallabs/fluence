@@ -1401,10 +1401,11 @@ describe "renaming a page with its subpages" do
       form = {"rename" => "rename", "input-page-name" => "new/", "input-page-subtree" => "on"}
 
       client.post("/pages/t", form).headers["Location"].should eq "/pages/t"
-      client.get("/pages/t").body.should contain "Destination exists"
+      client.get("/pages/t").body.should contain "There is a page &#39;new/b&#39; already"
       Fluence::PAGES.names.should eq %w[new/b t t/a t/b]
 
-      client.post("/pages/t", form.merge({"input-page-overwrite" => "on"})).headers["Location"].should eq "/pages/new"
+      client.post "/pages/new/b", {"delete" => "delete", "input-page-name" => "new/b"}
+      client.post("/pages/t", form).headers["Location"].should eq "/pages/new"
       Fluence::PAGES.names.should eq %w[new new/a new/b]
       Fluence::Page.new("new/b").read.should eq "# t/b\n"
     end
@@ -1469,7 +1470,7 @@ describe "attachments the user may not write to" do
         client.post "/pages/report", {"rename" => "rename", "input-page-name" => "taken"}
         client.get("/pages/report").body.should contain "You are not permitted to write to all attachments of"
         # ...nor by those of another page.
-        client.post "/pages/mine", {"rename" => "rename", "input-page-name" => "report", "input-page-overwrite" => "on"}
+        client.post "/pages/mine", {"rename" => "rename", "input-page-name" => "report"}
 
         Fluence::PAGES.names.should eq %w[mine report]
         Fluence::MEDIA.names.should eq %w[mine/a.txt report/a.txt]

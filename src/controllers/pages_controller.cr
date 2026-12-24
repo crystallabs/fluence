@@ -141,7 +141,7 @@ class PagesController < ApplicationController
       end
     end
 
-    renaming.run! current_user, overwrite: !!params.body["input-page-overwrite"]?, intlinks: !!params.body["input-page-intlinks"]?
+    renaming.run! current_user, intlinks: !!params.body["input-page-intlinks"]?
     renaming.pages.each do |old_name, new_name|
       flash["success success-#{old_name}"] = "Page '#{old_name}' has been renamed to '#{new_name}'"
     end

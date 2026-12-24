@@ -64,14 +64,20 @@ describe Fluence::Catalog do
     end
   end
 
-  it "refuses renaming onto an existing page unless overwriting" do
+  it "refuses renaming onto an existing page until that one is deleted" do
     with_each_storage do
       a = Fluence::Page.new("a").update! SPEC_USER, "# A\n"
       Fluence::Page.new("b").update! SPEC_USER, "# B\n"
 
-      expect_raises(Fluence::Page::AlreadyExists) { a.rename! SPEC_USER, "b" }
-      a.rename! SPEC_USER, "b", overwrite: true
+      Fluence::Media.new("a/f.txt").write SPEC_USER, "A"
+      Fluence::Media.new("b/g.txt").write SPEC_USER, "B"
+
+      expect_raises(Fluence::Page::AlreadyExists, "There is a page 'b' already") { a.rename! SPEC_USER, "b" }
+      Fluence::Page.new("b").read.should eq "# B\n"
+      Fluence::Page.new("b").delete SPEC_USER
+      a.rename! SPEC_USER, "b"
       Fluence::Page.new("b").read.should eq "# A\n"
+      Fluence::MEDIA.names.should eq ["b/f.txt"]
     end
   end
 

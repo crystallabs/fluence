@@ -243,12 +243,12 @@ describe Fluence::Page::Renaming do
     end
   end
 
-  it "does not replace attachments without being asked to" do
+  it "does not replace attachments" do
     with_each_storage do |storage, _|
       Fluence::Page.new("a").update! SPEC_USER, "A\n"
       Fluence::Media.new("a/f.txt").write SPEC_USER, "A"
       Fluence::Media.new("b/f.txt").write SPEC_USER, "B"
-      expect_raises(Fluence::Error409, "media/b/f.txt") { Fluence::Page.new("a").rename! SPEC_USER, "b" }
+      expect_raises(Fluence::Error, "media/b/f.txt") { Fluence::Page.new("a").rename! SPEC_USER, "b" }
       Fluence::PAGES.names.should eq ["a"]
       storage.read("media/b/f.txt").should eq "B"
     end
