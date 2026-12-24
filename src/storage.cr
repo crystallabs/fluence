@@ -53,15 +53,14 @@ module Fluence
       @@current = storage
     end
 
-    # Picks the storage implementation for `Fluence::OPTIONS.datadir`:
+    # Picks the storage implementation for the data directory *dir*:
     # an existing bare repository or working tree is used as-is; otherwise a
     # new bare repository is created (or a working tree, if the environment
     # variable FLUENCE_STORAGE is set to "worktree").
-    def self.detect : Storage
-      dir = Fluence::OPTIONS.datadir
+    def self.detect(dir : String = Fluence::OPTIONS.datadir) : Storage
       if ::File.exists?(::File.join(dir, "HEAD")) && ::Dir.exists?(::File.join(dir, "objects"))
         GitRepo.new dir
-      elsif ::Dir.exists?(::File.join(dir, ".git"))
+      elsif ::File.exists?(::File.join(dir, ".git")) # a file in linked worktrees and submodules
         WorkTree.new dir
       elsif ENV["FLUENCE_STORAGE"]? == "worktree"
         WorkTree.init dir

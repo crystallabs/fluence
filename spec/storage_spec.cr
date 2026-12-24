@@ -587,3 +587,22 @@ describe "files covered by a .gitignore" do
     end
   end
 end
+
+describe "detecting the storage" do
+  it "recognizes a linked worktree" do
+    dir = File.tempname("fluence-spec-linked")
+    begin
+      main = Fluence::Storage::WorkTree.init File.join(dir, "main")
+      main.write "pages/a.md", "a", SPEC_USER, "m"
+      linked = File.join(dir, "linked")
+      Process.run("git", ["worktree", "add", "-q", linked], chdir: main.root).success?.should be_true
+      storage = Fluence::Storage.detect linked
+      storage.should be_a Fluence::Storage::WorkTree
+      storage.write "pages/b.md", "b", SPEC_USER, "m"
+      storage.list("pages").should eq %w[pages/a.md pages/b.md]
+      storage.log("pages/b.md").size.should eq 1
+    ensure
+      FileUtils.rm_rf dir
+    end
+  end
+end
