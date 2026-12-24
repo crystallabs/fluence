@@ -11,6 +11,10 @@ module Fluence
 
     @lock = Mutex.new
 
+    # How often `git gc --auto` is given a chance to run, after a write.
+    property maintenance_interval : Time::Span = 1.hour
+    @last_maintenance : Time = Time.utc
+
     # Commits pinned by `#snapshot`, per fiber: requests interleave
     # whenever one waits for a git process, so a pin can never be shared.
     # A nil value pins an unborn HEAD (no commit yet).
@@ -283,9 +287,20 @@ module Fluence
         status, _ = git ["update-ref", "HEAD", new_commit, base || ZERO_OID]
         raise Error409.new unless status.success?
         repin new_commit
+        maintain
       ensure
         ::File.delete? index_file
       end
+    end
+
+    # The plumbing commands never pack the objects they write, unlike `git
+    # commit`: thousands of edits would leave a repository many times its
+    # size, with a slow history. So git is asked now and then, in the
+    # background, to pack them if there are enough.
+    private def maintain
+      return if Time.utc - @last_maintenance < @maintenance_interval
+      @last_maintenance = Time.utc
+      spawn { git ["gc", "--auto", "--quiet"] }
     end
 
     ZERO_OID = "0" * 40

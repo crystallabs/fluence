@@ -1,3 +1,4 @@
+require "digest/sha1"
 require "./spec_helper"
 
 # Simulates a concurrent `git push`: for the first *stale_reads* calls,
@@ -479,6 +480,35 @@ describe Fluence::Storage do
       contents = {"pages/a.md" => "a\n", "pages/b.md" => "", "pages/ü.md" => "x\u0000é", "media/c.bin" => "no newline"}
       contents.each { |path, content| storage.write path, content, SPEC_USER, "m" }
       storage.read_files(contents.keys + ["pages/none.md", "pages"]).should eq contents
+    end
+  end
+end
+
+describe Fluence::Storage::GitRepo do
+  it "packs the objects of many edits" do
+    dir = File.tempname("fluence-spec-gc")
+    begin
+      storage = Fluence::Storage::GitRepo.init dir
+      {"gc.auto" => "1", "gc.autoDetach" => "false"}.each do |key, value|
+        Process.run("git", ["--git-dir", dir, "config", key, value]).success?.should be_true
+      end
+      packs = -> { Dir.children(File.join(dir, "objects/pack")).count(&.ends_with?(".pack")) }
+
+      # Git estimates the number of loose objects from those whose id
+      # starts with 17, so a few such blobs pass for many.
+      contents = (0..).each.map(&.to_s).select { |text| Digest::SHA1.hexdigest("blob #{text.bytesize}\0#{text}").starts_with? "17" }
+      contents.first(3).each { |text| storage.write "pages/a.md", text, SPEC_USER, "m" }
+      packs.call.should eq 0
+
+      storage.maintenance_interval = 0.seconds
+      storage.write "pages/a.md", "last", SPEC_USER, "m"
+      storage.maintenance_interval = 1.hour
+      100.times { packs.call > 0 ? break : sleep(50.milliseconds) }
+      packs.call.should eq 1
+      storage.read("pages/a.md").should eq "last"
+      storage.log("pages/a.md").size.should eq 4
+    ensure
+      FileUtils.rm_rf dir
     end
   end
 end
