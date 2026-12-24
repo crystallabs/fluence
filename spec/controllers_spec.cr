@@ -1521,3 +1521,31 @@ describe "answers with status 404" do
     end
   end
 end
+
+describe "a session started by the remember-me cookie" do
+  it "does not expire while it is used" do
+    with_each_storage do |_, _|
+      # An existing page: the message shown on others is stored in the session.
+      Fluence::Page.new("x").update! SPEC_USER, "# X\n"
+      login = SpecClient.login "editor", "sekrit123"
+      timeout = Kemal::Session.config.timeout
+      Kemal::Session.config.timeout = 2.seconds
+      begin
+        client = SpecClient.new
+        %w[user.name user.token].each { |name| client.jar << login.jar[name] }
+        client.get("/pages/x").status_code.should eq 200
+        token = client.csrf_token
+        client.jar.delete "user.token"
+        session = client.jar["session_id"].value
+        4.times do
+          sleep 700.milliseconds
+          # Without an expiry, which is rounded to seconds.
+          client.jar << HTTP::Cookie.new "session_id", session
+          client.get("/pages/x").body.should contain token
+        end
+      ensure
+        Kemal::Session.config.timeout = timeout
+      end
+    end
+  end
+end
