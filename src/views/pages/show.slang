@@ -14,6 +14,9 @@
               input type="hidden" name="authenticity_token" value=csrf_token
               fieldset
                 textarea.form-control name="body" = body
+            / What the editor shows in view mode until the text is changed.
+            template#page-html
+              == body_html
           - else
             #page-body
               == body_html
@@ -124,4 +127,4 @@ script
   - if writable
     = "Fluence.editor.init(#{open_in_edit});"
   - else
-    = "hljs.highlightAll();"
+    = "Fluence.highlight(document);"

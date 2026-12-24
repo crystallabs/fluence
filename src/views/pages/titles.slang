@@ -18,4 +18,4 @@
           .page-body
             == body_html
 script
-  = "hljs.highlightAll();"
+  = "Fluence.highlight(document);"

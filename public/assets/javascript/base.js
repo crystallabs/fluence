@@ -46,7 +46,7 @@ var editor;
 // to the saved page is dropped silently, and no draft is kept until the
 // content is actually changed, so the notice appears only for real edits.
 Fluence.editor.init = function(open_in_edit) {
-	var saved = document.querySelector("#edit-page textarea").value;
+	var saved = Fluence.editor.saved = document.querySelector("#edit-page textarea").value;
 	editor = new EasyMDE(Fluence.mde_options(true));
 	new MutationObserver(Fluence.editor.updateButtons)
 		.observe(editor.toolbar_div, { attributes: true, attributeFilter: ["class"] });
@@ -61,8 +61,13 @@ Fluence.editor.init = function(open_in_edit) {
 	}
 	if (open_in_edit)
 		Fluence.editor.startEditing();
-	else
+	else {
 		Fluence.editor.togglePreview();
+		// The browser looked for the #section of the URL before the preview
+		// was there (EasyMDE shows it after a timeout of 1 ms).
+		if (location.hash)
+			setTimeout(function() { location.replace(location.hash); }, 1);
+	}
 	var form = document.getElementById("edit-page");
 	// The save may fail (the session has expired, the server is down), so the
 	// draft stays, up to date, until the page opens with the same content.
@@ -70,6 +75,28 @@ Fluence.editor.init = function(open_in_edit) {
 		if (editor.options.autosave.enabled) editor.autosave();
 	});
 	form.classList.remove("invisible");
+}
+
+// Renders the page for view mode and the side-by-side preview. As long as
+// the text is the saved one, that is the server's rendering, which readers
+// get: with the anchors the table of contents links to, and with emoji.
+// Changed text is rendered by EasyMDE.
+Fluence.editor.render = function(text) {
+	var page = document.querySelector("template#page-html");
+	if (!page || text !== Fluence.editor.saved)
+		return editor.markdown(text);
+	Fluence.highlight(page.content);
+	return page.innerHTML;
+}
+
+// Highlights the code blocks below *root*. If highlight.js does not know the
+// language of one, it is left to pick a similar one, as EasyMDE does.
+Fluence.highlight = function(root) {
+	root.querySelectorAll("pre code:not([data-highlighted])").forEach(function(code) {
+		var language = /(?:^|\s)language-(\S+)/.exec(code.className);
+		if (language && !hljs.getLanguage(language[1])) code.removeAttribute("class");
+		hljs.highlightElement(code);
+	});
 }
 
 // Entering edit mode: applies the user's preferred layout (side-by-side
@@ -117,6 +144,10 @@ Fluence.editor.saveAndContinue = function(form) {
 			if (result.success) {
 				// What was typed in the meantime is not saved yet.
 				if (editor.value() === sent.body) Fluence.editor.dropDraft();
+				if (Fluence.editor.saved !== sent.body) {
+					Fluence.editor.saved = sent.body;
+					document.querySelector("template#page-html").remove();
+				}
 				if (summary.value === sent.summary) summary.value = "";
 				status.textContent = "Saved " + new Date().toLocaleTimeString();
 			} else
@@ -184,6 +215,7 @@ Fluence.mde_options = function(can_edit) {
 		autoDownloadFontAwesome: false,
 		spellChecker: false,
 		renderingConfig: { codeSyntaxHighlighting: true, sanitizerFunction: Fluence.sanitize },
+		previewRender: Fluence.editor.render,
 		status: ["autosave", "lines", "words", "cursor"],
 		shortcuts: { drawTable: "Cmd-Alt-T", undo: "Cmd-Z", redo: "Cmd-Y" },
 		// Unsaved edits are kept as a draft in the browser's localStorage,
