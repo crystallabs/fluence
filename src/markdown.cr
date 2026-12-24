@@ -62,7 +62,14 @@ class Markd::Parser::Inline
   private URL_RULES = {Markd::Rule::WWW_AUTO_LINK, Markd::Rule::PROTOCOL_AUTO_LINK,
                        Markd::Rule::XMPP_AUTO_LINK, Markd::Rule::MAILTO_AUTO_LINK}
 
-  private ANCHORED = {} of Regex => Regex
+  # URLs can have a port, and a query without a path. With markd's own rule,
+  # only what is before them would be linked, and so lead elsewhere.
+  private URL = /(?:#{Markd::Rule::DOMAIN_NAME})(?::[0-9]{1,5}(?![0-9]))?(?:[\/?#][^\s<]*)?/
+
+  private ANCHORED = {
+    Markd::Rule::WWW_AUTO_LINK      => /\Gwww\.#{URL}/,
+    Markd::Rule::PROTOCOL_AUTO_LINK => /\G(?:https?|ftp):\/\/#{URL}/,
+  }
 end
 
 # Renders page content — GitHub Flavored Markdown — to HTML via markd.

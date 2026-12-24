@@ -146,3 +146,19 @@ describe Markd::Parser::Inline do
     end
   end
 end
+
+describe Markd::Parser::Inline do
+  it "links URLs with a port or a query as a whole" do
+    {
+      "a http://a.cz:8080/x_y, b"       => %(a <a href="http://a.cz:8080/x_y">http://a.cz:8080/x_y</a>, b),
+      "www.a.cz:80"                     => %(<a href="http://www.a.cz:80">www.a.cz:80</a>),
+      "http://a.cz?b=c&d#e f"           => %(<a href="http://a.cz?b=c&amp;d#e">http://a.cz?b=c&amp;d#e</a> f),
+      "is it http://a.cz? yes"          => %(is it <a href="http://a.cz">http://a.cz</a>? yes),
+      "http://a.cz:80; http://a.cz:80é" => %(<a href="http://a.cz:80">http://a.cz:80</a>; <a href="http://a.cz:80">http://a.cz:80</a>é),
+      "www.a_b?&amp;c"                  => "www.a_b?&amp;c",
+      "at http://a.cz: yes"             => %(at <a href="http://a.cz">http://a.cz</a>: yes),
+    }.each do |markdown, html|
+      Fluence::Markdown.to_html(markdown).should eq "<p>#{html}</p>\n"
+    end
+  end
+end
