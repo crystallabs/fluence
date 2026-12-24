@@ -131,45 +131,52 @@ class PagesController < ApplicationController
 
   private def update_rename(main_page)
     new_main_name = params.body["input-page-name"]?.to_s.strip
-    unless new_main_name.empty?
-      pages = [main_page]
-      if params.body["input-page-subtree"]?
-        pages += subtree_of main_page
-        return unless subtree_writable! main_page, pages
+    return redirect_to main_page.url if new_main_name.empty?
+    subtree = !!params.body["input-page-subtree"]?
+    overwrite = !!params.body["input-page-overwrite"]?
+    pages = [main_page]
+    if subtree
+      pages += subtree_of main_page
+      return unless subtree_writable! main_page, pages
+    end
+    # TODO: if input-page-name does not begin with /, do relative rename to the current path
+
+    page = main_page
+    old_url = page.url
+    begin
+      old_main_name = main_page.name
+      new_main_name = Fluence::Page.new(new_main_name).name
+      renames = pages.map { |entry| {entry, Fluence::Page.new(new_main_name + entry.name.lchop(old_main_name))} }
+      # Checked for all pages before the first one is moved, so that a
+      # subtree is not left half renamed.
+      renames.each { |entry, new_page| check_rename! entry, new_page, overwrite }
+
+      renames.each do |entry, new_page|
+        page, old_url, old_name = entry, entry.url, entry.name
+        page.rename! current_user, new_page.name, overwrite, intlinks: !!params.body["input-page-intlinks"]?,
+          subtree: subtree ? {old_main_name, new_main_name} : nil
+        flash["success success-#{old_name}"] = "Page '#{old_name}' has been renamed to '#{page.name}'"
       end
-      # TODO: if input-page-name does not begin with /, do relative rename to the current path
-
-      old_main_page_name = main_page.name
-      pages.each do |page|
-        old_url = page.url
-        begin
-          old_name = page.name
-          new_name = new_main_name + page.name.lchop(old_main_page_name)
-
-          # The user must be permitted to write at the destination too,
-          # including where the page's attachments move to.
-          new_page = Fluence::Page.new new_name
-          destinations = [new_page.url]
-          destinations << Fluence::Media.new(new_page.name).url unless page.attachment_paths.empty?
-          destinations.each do |new_url|
-            unless Fluence::ACL.permitted?(current_user, new_url, Acl::Perm::Write)
-              flash["danger"] = "You are not permitted to write to '#{new_url}'."
-              redirect_to old_url
-              return
-            end
-          end
-
-          page.rename! current_user, new_name, !!params.body["input-page-overwrite"]?, intlinks: !!params.body["input-page-intlinks"]?,
-            subtree: params.body["input-page-subtree"]? ? {old_main_page_name, Fluence::Page.new(new_main_name).name} : nil
-          flash["success success-#{old_name}"] = "Page '#{old_name}' has been renamed to '#{page.name}'"
-        rescue e : Fluence::Page::AlreadyExists | Fluence::Error
-          flash["danger danger-#{page.name}"] = e.to_s
-          redirect_to old_url
-          return
-        end
-      end
+    rescue e : Fluence::Page::AlreadyExists | Fluence::Error
+      flash["danger danger-#{page.name}"] = e.to_s
+      return redirect_to old_url
     end
     redirect_to main_page.url
+  end
+
+  # Raises unless *page* can be renamed to *new_page*: the user must be
+  # permitted to write at the destination too, including where the page's
+  # attachments move to, and there must be no page yet, unless it is to be
+  # overwritten.
+  private def check_rename!(page, new_page, overwrite : Bool)
+    destinations = [new_page.url]
+    destinations << Fluence::Media.new(new_page.name).url unless page.attachment_paths.empty?
+    destinations.each do |url|
+      unless Fluence::ACL.permitted?(current_user, url, Acl::Perm::Write)
+        raise Fluence::Error403.new "You are not permitted to write to '#{url}'."
+      end
+    end
+    page.check_destination! new_page, overwrite
   end
 
   private def update_delete(main_page)

@@ -172,17 +172,24 @@ abstract class Fluence::File
   protected def rename_to(new_page : Fluence::File, user : Fluence::User, overwrite = false,
                           extra_moves = [] of {String, String})
     jail!
-    if name == new_page.name
-      raise AlreadyExists.new "Old and new name are the same, renaming not possible."
-    end
     new_page.jail!
-    if new_page.exists? && !overwrite
-      raise AlreadyExists.new %Q(Destination exists and overwriting was not requested. Do you want to visit the page #{new_page.name} instead?)
-    end
+    check_destination! new_page, overwrite
     details = extra_moves.empty? ? nil : "Moved along:\n" + extra_moves.join("\n") { |old_path, new_path| "  #{old_path} -> #{new_path}" }
     storage.rename [{@path, new_page.path}] + extra_moves, user,
       commit_message("Rename #{kind} #{@name} -> #{new_page.name}", nil, details)
     new_page
+  end
+
+  # Raises `AlreadyExists` if the entry cannot be renamed to *new_page*
+  # because it is the same entry, or because that one exists and is not to
+  # be overwritten.
+  def check_destination!(new_page : Fluence::File, overwrite : Bool)
+    if name == new_page.name
+      raise AlreadyExists.new "Old and new name are the same, renaming not possible."
+    end
+    if new_page.exists? && !overwrite
+      raise AlreadyExists.new %Q(Destination exists and overwriting was not requested. Do you want to visit the page #{new_page.name} instead?)
+    end
   end
 
   def self.sanitize(text : String)

@@ -1392,3 +1392,21 @@ describe "incomplete input" do
     end
   end
 end
+
+describe "renaming a page with its subpages" do
+  it "moves nothing when one of the destinations is taken" do
+    with_each_storage do |_, _|
+      %w[t t/a t/b new/b].each { |name| Fluence::Page.new(name).update! SPEC_USER, "# #{name}\n" }
+      client = SpecClient.login "editor", "sekrit123"
+      form = {"rename" => "rename", "input-page-name" => "new/", "input-page-subtree" => "on"}
+
+      client.post("/pages/t", form).headers["Location"].should eq "/pages/t"
+      client.get("/pages/t").body.should contain "Destination exists"
+      Fluence::PAGES.names.should eq %w[new/b t t/a t/b]
+
+      client.post("/pages/t", form.merge({"input-page-overwrite" => "on"})).headers["Location"].should eq "/pages/new"
+      Fluence::PAGES.names.should eq %w[new new/a new/b]
+      Fluence::Page.new("new/b").read.should eq "# t/b\n"
+    end
+  end
+end
