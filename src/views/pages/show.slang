@@ -13,7 +13,8 @@
             form#edit-page.invisible method="post"
               input type="hidden" name="authenticity_token" value=csrf_token
               fieldset
-                textarea.form-control name="body" = body
+                / HTML drops a line break at the start, so there is one to drop.
+                textarea.form-control name="body" = "\n#{body}"
             / What the editor shows in view mode until the text is changed.
             template#page-html
               == body_html
