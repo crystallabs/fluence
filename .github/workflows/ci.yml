@@ -41,5 +41,9 @@ jobs:
       - name: Build
         run: crystal build src/fluence.cr --no-codegen
 
+      # Not with nightly: built with Crystal 1.23.0-dev, Ameba (up to 1.7.1)
+      # reports every short block, such as `map(&.name)`, as a verbose one
+      # (https://github.com/crystal-ameba/ameba/issues/1040).
       - name: Lint
+        if: matrix.crystal != 'nightly'
         run: make lint
