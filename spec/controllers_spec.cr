@@ -1231,3 +1231,27 @@ describe "invalid requests" do
     end
   end
 end
+
+describe "operations on a page with its subpages" do
+  it "are refused when the user may not write to every one of them" do
+    with_each_storage do |_, _|
+      %w[tree tree/open tree/locked].each { |name| Fluence::Page.new(name).update! SPEC_USER, "# #{name}\n" }
+      client = SpecClient.login "editor", "sekrit123"
+
+      Fluence::ACL["user"]["/pages/tree/locked"] = Acl::Perm::Read
+      begin
+        client.post "/pages/tree", {"delete" => "delete", "input-page-name" => "tree", "input-page-subtree" => "on"}
+        client.post "/pages/tree", {"rename" => "rename", "input-page-name" => "moved", "input-page-subtree" => "on"}
+        client.get("/pages/tree").body.should contain "You are not permitted to write to all subpages of &#39;tree&#39;."
+        Fluence::PAGES.names.should eq %w[tree tree/locked tree/open]
+      ensure
+        Fluence::ACL["user"].delete "/pages/tree/locked"
+      end
+
+      client.post "/pages/tree", {"rename" => "rename", "input-page-name" => "moved", "input-page-subtree" => "on"}
+      Fluence::PAGES.names.should eq %w[moved moved/locked moved/open]
+      client.post "/pages/moved", {"delete" => "delete", "input-page-name" => "moved", "input-page-subtree" => "on"}
+      Fluence::PAGES.names.should be_empty
+    end
+  end
+end

@@ -137,6 +137,7 @@ class PagesController < ApplicationController
       pages = [main_page]
       if params.body["input-page-subtree"]?
         pages += subtree_of main_page
+        return unless subtree_writable! main_page, pages
       end
       # TODO: if input-page-name does not begin with /, do relative rename to the current path
 
@@ -177,6 +178,7 @@ class PagesController < ApplicationController
       pages = [main_page]
       if params.body["input-page-subtree"]?
         pages += subtree_of main_page
+        return unless subtree_writable! main_page, pages
       end
 
       pages.each do |page|
@@ -278,6 +280,17 @@ class PagesController < ApplicationController
     tree = page_tree
     title = "Pages titled '#{slug}' - #{title()}"
     render "titles.slang"
+  end
+
+  # Whether the user may write to all *pages*, the subtree of *main_page*;
+  # if not, a flash and a redirect are queued. Which pages are protected is
+  # not told, since the user may not be permitted to know of them.
+  private def subtree_writable!(main_page, pages) : Bool
+    user = current_user
+    return true if pages.all? { |page| Fluence::ACL.permitted?(user, page.url, Acl::Perm::Write) }
+    flash["danger"] = "You are not permitted to write to all subpages of '#{main_page.name}'."
+    redirect_to main_page.url
+    false
   end
 
   private def subtree_of(page)
