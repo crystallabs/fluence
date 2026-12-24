@@ -45,7 +45,7 @@ nav.navbar.navbar-expand-lg.bg-body-tertiary
           - register_class = nav_link_class "#{Fluence::OPTIONS.users_prefix}/register"
           li.nav-item
             a class=login_class href="#{Fluence::OPTIONS.users_prefix}/login" | Login
-          - if Fluence::OPTIONS.registration_open?
+          - if registration_open?
             li.navbar-text or
             li.nav-item
               a class=register_class href="#{Fluence::OPTIONS.users_prefix}/register" Register

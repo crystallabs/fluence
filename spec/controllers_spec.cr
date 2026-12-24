@@ -1549,3 +1549,44 @@ describe "a session started by the remember-me cookie" do
     end
   end
 end
+
+describe "a private wiki" do
+  it "leads visitors to where they can log in, also from /" do
+    with_each_storage do |_, _|
+      remembered = SpecClient.login "editor", "sekrit123"
+      remembered.jar.delete "session_id"
+      Fluence::ACL["guest"]["/pages/*"] = Acl::Perm::None
+      begin
+        remembered.get("/").headers["Location"].should eq Fluence::OPTIONS.homepage
+        SpecClient.new.get("/").headers["Location"].should eq "/users/register"
+        Fluence::OPTIONS.registration = "closed"
+        visitor = SpecClient.new
+        visitor.get("/pages/x").headers["Location"].should eq "/users/login"
+        visitor.get("/users/login").body.should contain "You are not permitted to access this resource"
+      ensure
+        Fluence::OPTIONS.registration = "open"
+        Fluence::ACL["guest"].delete "/pages/*"
+      end
+    end
+  end
+
+  it "can be closed for registration before its first user registers" do
+    with_each_storage do |_, _|
+      backup = File.read Fluence::USERS.file
+      Fluence::OPTIONS.registration = "closed"
+      begin
+        Fluence::USERS.transaction!(&.list.clear)
+        SpecClient.new.get("/users/login").body.should contain "/users/register"
+        %w[founder other].each do |name|
+          SpecClient.new.post "/users/register", {"username" => name, "password" => "sekrit123"}
+        end
+        Fluence::USERS.load!.map(&.name).should eq %w[founder]
+        Fluence::USERS["founder"].group?("admin").should be_true
+      ensure
+        Fluence::OPTIONS.registration = "open"
+        File.write Fluence::USERS.file, backup
+        Fluence::USERS.load!
+      end
+    end
+  end
+end

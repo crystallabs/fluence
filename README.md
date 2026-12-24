@@ -118,6 +118,6 @@ The Fluence Wiki is usable. On-disk format for data won't change so you will be 
 
 Important things to have in mind currently:
 
-On a fresh install, the first user to register becomes admin (member of the `admin` group, which can manage users and ACLs); everyone who registers later is a regular user who can read and edit pages and media but not administer the wiki. Registration is open by default and doesn't require any confirmation; set `FLUENCE_REGISTRATION=closed` to disable self-registration, after which only admins can add accounts through the admin interface. Admins can also reset the password of any user there, which logs that user out everywhere. The permission scheme can be further configured via both `meta/acl` and the GUI.
+On a fresh install, the first user to register becomes admin (member of the `admin` group, which can manage users and ACLs); everyone who registers later is a regular user who can read and edit pages and media but not administer the wiki. Registration is open by default and doesn't require any confirmation; set `FLUENCE_REGISTRATION=closed` to disable self-registration, after which only admins can add accounts through the admin interface (only the first user can still register). Admins can also reset the password of any user there, which logs that user out everywhere. The permission scheme can be further configured via both `meta/acl` and the GUI.
 
 Things we have in mind or are working on are listed in [project issues](https://github.com/crystallabs/fluence/issues). Your comments will help us decide on priorities.

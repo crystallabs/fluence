@@ -93,6 +93,12 @@ module Fluence::Helpers::User
     Fluence::USERS.default || raise "No default user configured"
   end
 
+  # Whether visitors may register. The first user always may: nobody else
+  # could add users.
+  def registration_open? : Bool
+    Fluence::OPTIONS.registration_open? || Fluence::USERS.list.empty?
+  end
+
   macro acl_permit!(perm, path = request.path)
     uses_login_cookies
     if Fluence::ACL.permitted?(current_user, {{path}}, Acl::PERM[{{perm}}])
@@ -108,7 +114,8 @@ module Fluence::Helpers::User
         return {success: false, error: %message}.to_json
       end
       # Send the user somewhere they may go, if there is such a place.
-      %target = [Fluence::OPTIONS.homepage, "#{Fluence::OPTIONS.users_prefix}/register"].find do |url|
+      %entry = registration_open? ? "register" : "login"
+      %target = [Fluence::OPTIONS.homepage, "#{Fluence::OPTIONS.users_prefix}/#{%entry}"].find do |url|
         url != {{path}} && Fluence::ACL.permitted?(current_user, url, Acl::Perm::Read)
       end
       unless %target

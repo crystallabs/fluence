@@ -135,7 +135,7 @@ class UsersController < ApplicationController
   # False, with a flash and a redirect queued, when self-registration
   # is closed (FLUENCE_REGISTRATION=closed).
   private def registration_open!
-    return true if Fluence::OPTIONS.registration_open?
+    return true if registration_open?
     flash["info"] = "Registration is closed on this wiki. Ask an administrator for an account."
     redirect_to "#{Fluence::OPTIONS.users_prefix}/login"
     false

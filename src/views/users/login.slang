@@ -15,7 +15,7 @@
               input.form-control id="input_password" name="password" type="password" required="required" autocomplete="current-password"
           .mb-3.pt-2
             button.btn.btn-success.w-100 name="login" type="submit" Login
-      - if Fluence::OPTIONS.registration_open?
+      - if registration_open?
         p.text-body-secondary
           | No account yet?
           a.ms-1 href="#{Fluence::OPTIONS.users_prefix}/register" Register
