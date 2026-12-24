@@ -1,7 +1,7 @@
 # Remaining exclusions are deliberate: UselessAssign (controller locals are read by slang templates), WhitespaceAroundMacroExpression (macro style),
 # AccessorMethodName/BinaryOperatorParameterName/QueryBoolMethods (names are the intended API).
 
-Version: "1.7.0"
+Version: "1.7.1"
 
 Lint/UselessAssign:
   Excluded:

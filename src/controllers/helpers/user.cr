@@ -61,7 +61,7 @@ module Fluence::Helpers::User
     name = user_name? || cookies["user.name"]?.try(&.value)
     token = presented_token
     return unless name && token && Fluence::USERS.find?(name)
-    Fluence::USERS.transaction! { |users| users[name]?.try &.revoke_token(token) }
+    Fluence::USERS.transaction!(&.[name]?.try(&.revoke_token(token)))
   end
 
   def delete_login_cookies
