@@ -112,7 +112,7 @@ class Acl::Groups < Lockable
 
   def groups_having_any_access_to(path : String, acl_min : Acl::Perm, not_more : Bool = false) : Array(String)
     @groups.select do |_, group|
-      current_acl = (group.matching?(path) || Acl::Perm::None).to_i
+      current_acl = group.matching(path).to_i
       if not_more
         current_acl == acl_min.to_i
       else

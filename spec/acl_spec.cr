@@ -87,3 +87,12 @@ describe Acl do
     expect_raises(YAML::ParseException) { Acl::Groups.new(file).load! }
   end
 end
+
+describe Acl::Groups do
+  it "counts the default permission of a group as access" do
+    acls = Acl::Groups.new File.tempname("fluence-spec-acl")
+    acls.add Acl::Group.new("staff", {"/private" => Acl::Perm::None}, Acl::Perm::Read)
+    acls.groups_having_any_access_to("/x", Acl::Perm::Read).should eq ["staff"]
+    acls.groups_having_any_access_to("/private", Acl::Perm::Read).should be_empty
+  end
+end
