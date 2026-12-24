@@ -11,7 +11,7 @@ class PagesController < ApplicationController
     # the path as typed: /pages/Secret and /pages/secr%65t are "secret".
     page = Fluence::Page.new params.url["path"]
     acl_permit! :read, page.url
-    page.process! if page.exists?
+    page.process!
 
     if params.query.has_key? "history"
       show_history page
@@ -70,8 +70,8 @@ class PagesController < ApplicationController
   end
 
   private def show_show(page, media)
-    exists = page.exists?
-    body = exists ? (page.read rescue "") : ""
+    exists = !page.content.nil?
+    body = page.content || ""
     body_html = Fluence::Markdown.to_html body
     last_commit = exists ? page.history(1).first? : nil
     writable = Fluence::ACL.permitted? current_user, page.url, Acl::Perm::Write
@@ -80,7 +80,7 @@ class PagesController < ApplicationController
 
     unless exists
       flash["info"] = "The page '#{page.name}' does not exist yet."
-      if Fluence::ACL.permitted?(current_user, request.path, Acl::Perm::Write)
+      if writable
         flash["info"] += " You could create it by typing and saving new content."
       else
         flash["info"] += " Register or login to be able to create it."
@@ -110,14 +110,13 @@ class PagesController < ApplicationController
     options = Fluence::OPTIONS
     options.open_in_edit ||
       (!exists && options.open_new_in_edit) ||
-      (exists && page.size == 0 && options.open_empty_in_edit)
+      (exists && page.content.presence.nil? && options.open_empty_in_edit)
   end
 
   # post /pages/*path
   def update
     page = Fluence::Page.new params.url["path"]
     acl_permit! :write, page.url
-    page.process! if page.exists?
     if params.body["rename"]?
       update_rename(page)
     elsif params.body["delete"]?
@@ -294,6 +293,6 @@ class PagesController < ApplicationController
 
   private def subtree_of(page)
     prefix = page.name + "/"
-    Fluence::PAGES.names.select(&.starts_with?(prefix)).map { |name| Fluence::Page.new(name).process! }
+    Fluence::PAGES.names.select(&.starts_with?(prefix)).map { |name| Fluence::Page.new(name) }
   end
 end

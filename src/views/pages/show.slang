@@ -59,7 +59,7 @@
             .d-flex.align-items-center.gap-2.mt-2
               button.btn.btn-sm.btn-outline-success.text-nowrap name="continue" value="1" type="submit" form="edit-page" onclick="return Fluence.editor.saveAndContinue(this.form)" Save and continue
               span.small.text-body-secondary#save-status
-      - if page.exists?
+      - if exists
         section#page-history-link
           h6.section-title History
           .small

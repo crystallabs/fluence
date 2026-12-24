@@ -15,6 +15,9 @@ class Fluence::Page < Fluence::File
   property toc : Page::TableOfContent::Toc
   property intlinks : Page::InternalLinks::LinkList
 
+  # The content as of the last `process!`; nil if the page did not exist.
+  getter content : String?
+
   def initialize(name : String)
     name = Page.sanitize(name).strip "/"
     raise Error403.new "The page name is empty" if name.empty?
@@ -77,7 +80,12 @@ class Fluence::Page < Fluence::File
 
   # Re-derives title, table of contents, and internal links from content.
   def process!
-    content = exists? ? read : ""
+    @content = begin
+      read
+    rescue Error404
+      nil
+    end
+    content = @content || ""
     @toc = Page::TableOfContent.toc content
     @title = Page::TableOfContent.title(@toc) || ::File.basename(@name)
     @slug = Page.title_to_slug @title
