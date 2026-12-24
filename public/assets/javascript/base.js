@@ -1,7 +1,5 @@
 var Fluence = {
-	editor : {
-		isPreviewActive: false
-	},
+	editor : {},
 	// The current user's preferences (Fluence::User::Settings), set by
 	// the layout right after this script. Defaults for pages that lack
 	// them.
@@ -50,6 +48,8 @@ var editor;
 Fluence.editor.init = function(open_in_edit) {
 	var saved = document.querySelector("#edit-page textarea").value;
 	editor = new EasyMDE(Fluence.mde_options(true));
+	new MutationObserver(Fluence.editor.updateButtons)
+		.observe(editor.toolbar_div, { attributes: true, attributeFilter: ["class"] });
 	var draft = editor.options.autosave.foundSavedValue === true;
 	if (draft && editor.value() === saved)
 		draft = false;
@@ -231,17 +231,27 @@ Fluence.mde_options = function(can_edit) {
 	return options
 }
 
+// Whether the editor is in edit mode, as opposed to view mode. EasyMDE marks
+// the toolbar at once, but the preview (see isPreviewActive) only later.
+Fluence.editor.isEditing = function() {
+	return !editor.toolbar_div.classList.contains("disabled-for-preview");
+}
+
 // Switches the editor between view mode (EasyMDE's preview: the rendered
-// page) and edit mode. Save and the change summary only make sense while
-// editing, so they are hidden in view mode.
+// page) and edit mode.
 Fluence.editor.togglePreview = function(){
 	editor.togglePreview();
-	Fluence.editor.isPreviewActive = !Fluence.editor.isPreviewActive;
-	var editing = !Fluence.editor.isPreviewActive;
+	if (Fluence.editor.isEditing()) Fluence.editor.startEditing();
+}
+
+// Save and the change summary only make sense while editing, so they are
+// hidden in view mode. Called whenever the mode changes, which EasyMDE's
+// side-by-side button and keyboard shortcuts do as well.
+Fluence.editor.updateButtons = function() {
+	var editing = Fluence.editor.isEditing();
 	document.querySelector("button#button_toggle").textContent = editing ? "View" : "Edit";
 	document.querySelector("button#button_save").hidden = !editing;
 	document.querySelector("div#edit-extras").hidden = !editing;
-	if (editing) Fluence.editor.startEditing();
 }
 
 // Click handler of an attachment's Delete button: deletes over fetch and
