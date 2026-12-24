@@ -108,3 +108,27 @@ describe Fluence::WikilinkMigration do
     end
   end
 end
+
+describe Markd::Parser::Inline do
+  it "is not slowed down by long paragraphs" do
+    ["some words of plain text, and more\n", "some words, [and](/pages/more)\n", "words and a@b.cz\n"].each do |line|
+      Time.measure { Fluence::Markdown.to_html line * 1500 }.should be < 1.5.seconds
+    end
+  end
+
+  it "recognizes autolinks everywhere" do
+    {
+      "a http://a.cz/b c"  => %(a <a href="http://a.cz/b">http://a.cz/b</a> c),
+      "(https://a.cz/é)"   => %q((<a href="https://a.cz/%C3%A9">https://a.cz/é</a>)),
+      "*ftp://a.cz*"       => %(<em><a href="ftp://a.cz">ftp://a.cz</a></em>),
+      "a www.a.cz b"       => %(a <a href="http://www.a.cz">www.a.cz</a> b),
+      "a b+c@a.cz d"       => %(a <a href="mailto:b+c@a.cz">b+c@a.cz</a> d),
+      "a <b@a.cz> c"       => %(a <a href="mailto:b@a.cz">b@a.cz</a> c),
+      "é mailto:b@a.cz c"  => %(é <a href="mailto:b@a.cz">mailto:b@a.cz</a> c),
+      "a <https://a.cz> b" => %(a <a href="https://a.cz">https://a.cz</a> b),
+      "http, www, a@, @b"  => "http, www, a@, @b",
+    }.each do |markdown, html|
+      Fluence::Markdown.to_html(markdown).should eq "<p>#{html}</p>\n"
+    end
+  end
+end

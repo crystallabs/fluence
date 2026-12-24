@@ -1,18 +1,52 @@
 require "markd"
 require "./page"
 
-# In a paragraph with an "@", markd tries to find an email address at every
-# byte, and fails with an error at those inside a character. Such characters
-# are plain text.
 class Markd::Parser::Inline
+  # In a paragraph with an "@", markd tries to find an email address at every
+  # byte, and fails with an error at those inside a character. Such characters
+  # are plain text.
   private def auto_link(node : Markd::Node)
     if (byte = @text.byte_at?(@pos)) && byte >= 0x80 && (char = unicode_char_at?(@pos))
       @pos += char.bytesize
       node.append_child text(char)
       return true
     end
+    return false unless char_at?(@pos) == '<' || autolink_at?(@text, @pos)
     previous_def
   end
+
+  # markd copies all the text that follows, for every character and every
+  # match, which takes seconds for a paragraph of some ten kilobytes. The
+  # methods below give the same results without that.
+
+  private def special_string?(full_text : String, pos : Int) : Int
+    autolink_at?(full_text, pos) ? previous_def : 0
+  end
+
+  # Whether there may be an autolink at *pos*: a known prefix, or what can be
+  # the name in an email address and an "@".
+  private def autolink_at?(text : String, pos : Int) : Bool
+    rest = text.to_slice + pos
+    return true if AUTOLINK_PREFIXES.any? { |prefix| rest.size >= prefix.size && rest[0, prefix.size] == prefix }
+    size = rest.index { |byte| !(byte.unsafe_chr.ascii_alphanumeric? || byte.in?(EMAIL_NAME_PUNCTUATION)) }
+    !!size && size > 0 && rest[size] == '@'.ord
+  end
+
+  private AUTOLINK_PREFIXES      = %w[www. http:// https:// ftp:// xmpp: mailto:].map(&.to_slice)
+  private EMAIL_NAME_PUNCTUATION = ".!#$%&'*+/=?^_`{|}~-".to_slice
+
+  # The rules are anchored with "^" (in a group if it comes from a nested
+  # rule), which only matches at the start of the text; "\\G" is the same for
+  # the position where the matching starts.
+  private def match(regex : Regex) : String?
+    regex = ANCHORED.put_if_absent(regex) { Regex.new(regex.source.sub(/\A(\(\?-imsx:)?\^/, "\\1\\\\G"), regex.options) }
+    if match = regex.match_at_byte_index(@text, @pos)
+      @pos = match.byte_end
+      match[0]
+    end
+  end
+
+  private ANCHORED = {} of Regex => Regex
 end
 
 # Renders page content — GitHub Flavored Markdown — to HTML via markd.
