@@ -305,6 +305,16 @@ describe "Fluence::Storage#snapshot" do
   end
 end
 
+# A fresh working-tree storage with its root directory.
+private def with_worktree(&)
+  root = File.tempname("fluence-spec-worktree")
+  begin
+    yield Fluence::Storage::WorkTree.init(root), root
+  ensure
+    FileUtils.rm_rf root
+  end
+end
+
 describe Fluence::Storage do
   it "keeps what git prints on stderr out of the results" do
     with_each_storage do |storage, _|
@@ -317,6 +327,32 @@ describe Fluence::Storage do
       ensure
         ENV.delete "GIT_TRACE"
       end
+    end
+  end
+end
+
+describe Fluence::Storage::WorkTree do
+  it "accepts a no-op write while other files have uncommitted changes" do
+    with_worktree do |storage, root|
+      storage.write "pages/a.md", "a\n", SPEC_USER, "create a"
+      storage.write "pages/b.md", "b\n", SPEC_USER, "create b"
+      File.write File.join(root, "pages/b.md"), "edited on disk\n"
+
+      storage.write "pages/a.md", "a\n", SPEC_USER, "identical write"
+      git_log(storage).lines.size.should eq 2
+    end
+  end
+
+  it "renames and deletes files that were created on disk and never committed" do
+    with_worktree do |storage, root|
+      Dir.mkdir_p File.join(root, "pages")
+      File.write File.join(root, "pages/a.md"), "# A\n"
+      File.write File.join(root, "pages/b.md"), "# B\n"
+
+      storage.rename "pages/a.md", "pages/c.md", SPEC_USER, "rename a"
+      storage.delete "pages/b.md", SPEC_USER, "delete b"
+      storage.list("pages").should eq ["pages/c.md"]
+      storage.log("pages/c.md").map(&.subject).should eq ["rename a"]
     end
   end
 end

@@ -138,13 +138,19 @@ module Fluence
       output
     end
 
+    # Commits the current state of *paths* and nothing else, whatever other
+    # uncommitted changes the checkout holds.
     private def commit(paths : Array(String), user : Fluence::User, message : String)
+      # A path that is gone and was never committed (a file created directly
+      # on disk, then renamed or deleted in the wiki) is unknown to git,
+      # which would refuse it.
+      tracked = git!(["ls-files", "-z", "--"] + paths).split('\0', remove_empty: true).to_set
+      paths = paths.select { |path| tracked.includes?(path) || exists?(path) }
+      return if paths.empty?
       git! ["add", "--"] + paths
-      # A no-op edit produces nothing to commit; that is not an error.
-      status, output = git ["commit", "--no-gpg-sign", "-m", message, "--"] + paths, user: user
-      unless status.success? || output.includes?("nothing to commit") || output.includes?("nothing added")
-        raise Error.new "git commit failed: #{output}"
-      end
+      # A no-op edit leaves nothing to commit; that is not an error.
+      return if git!(["status", "--porcelain", "--"] + paths).empty?
+      git! ["commit", "--no-gpg-sign", "-m", message, "--"] + paths, user: user
     end
 
     # Removes now-empty directories left behind under the data root.
