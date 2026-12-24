@@ -1174,3 +1174,16 @@ describe "a page that is not valid UTF-8" do
     end
   end
 end
+
+describe "table of contents nesting" do
+  it "closes every list it opens" do
+    controller = ApplicationController.new HTTP::Server::Context.new(HTTP::Request.new("GET", "/"), HTTP::Server::Response.new(IO::Memory.new))
+    nesting = ->(levels : Array(Int32)) do
+      html = controller.add_toc levels.map { |level| {level, "h#{level}"} }
+      html.gsub(/<a [^>]*>|<\/a>|\n/, "")
+    end
+    nesting.call([1, 2, 3, 1]).should eq "<ol><li>h1<ol><li>h2<ol><li>h3</li></ol></li></ol></li><li>h1</li></ol>"
+    nesting.call([1, 3, 2, 2]).should eq "<ol><li>h1<ol><li>h3</li><li>h2</li><li>h2</li></ol></li></ol>"
+    nesting.call([2, 1]).should eq "<ol><li>h2</li><li>h1</li></ol>"
+  end
+end
