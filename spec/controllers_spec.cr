@@ -1380,3 +1380,15 @@ describe "several requests with the same remember-me token" do
     response.cookies["user.token"]?.should be_nil
   end
 end
+
+describe "incomplete input" do
+  it "is handled without an internal error" do
+    with_each_storage do |_, _|
+      SpecClient.new.post("/users/login", {} of String => String).headers["Location"].should eq "/users/login"
+      Fluence::Page.new("empty-heading").update! SPEC_USER, "#\n## \n"
+      body = SpecClient.new.get("/pages/empty-heading").body
+      body.should contain %(<h1 id="section">)
+      body.should contain %(<a href="#section-1">)
+    end
+  end
+end

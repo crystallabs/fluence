@@ -16,7 +16,7 @@ class Fluence::Page < Fluence::File
 
       # The id for the next heading, whose text is *text*.
       def next(text : String) : String
-        base = Page.sanitize text
+        base = Page.sanitize(text).presence || "section"
         loop do
           n = @counts[base]
           @counts[base] = n + 1

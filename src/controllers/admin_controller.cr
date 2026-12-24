@@ -9,9 +9,9 @@ class AdminController < ApplicationController
   # post /admin/users/create
   def user_create
     acl_permit! :write
-    username = params.body["username"]
-    password = params.body["password"]
-    groups = params.body["groups"].split(",").map(&.strip).reject(&.empty?).uniq!
+    username = params.body["username"]?.to_s
+    password = params.body["password"]?.to_s
+    groups = params.body["groups"]?.to_s.split(",").map(&.strip).reject(&.empty?).uniq!
     begin
       user = Fluence::USERS.register! username, password, groups
       flash["success"] = "The user #{user.name} has been added."
