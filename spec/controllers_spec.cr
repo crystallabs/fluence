@@ -1331,3 +1331,14 @@ describe "flash messages" do
     SpecClient.new.get("/pages/x?flash.danger=SPOOFED").body.should_not contain "SPOOFED"
   end
 end
+
+describe "sessions of anonymous readers" do
+  it "are not stored when there is nothing to remember" do
+    with_each_storage do |_, _|
+      Fluence::Page.new("plain").update! SPEC_USER, "# Plain\n"
+      before = Kemal::Session.all.size
+      3.times { SpecClient.new.get("/pages/plain").status_code.should eq 200 }
+      Kemal::Session.all.size.should eq before
+    end
+  end
+end

@@ -82,7 +82,11 @@ class HTTP::Server::Context
     end
   end
 
+  # Storing anything starts a session, so an empty flash is only written
+  # to replace one stored earlier: visitors who are shown no message, such
+  # as crawlers, leave nothing behind.
   def commit_flash!
+    return if flash.empty? && !session.objects.has_key?("flash")
     session.object("flash", flash)
   end
 end
