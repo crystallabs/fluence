@@ -22,6 +22,18 @@ Fluence.postHeaders = function() {
 	return { "Accept": "application/json", "X-CSRF-Token": meta ? meta.content : "" };
 }
 
+// The result in the answer to such a request. Errors from outside the wiki's
+// own actions (a size limit, a proxy) come as something other than JSON.
+Fluence.result = function(response) {
+	return response.text().then(function(text) {
+		try {
+			return JSON.parse(text);
+		} catch (error) {
+			return { success: false, error: response.status + " " + response.statusText };
+		}
+	});
+}
+
 // Elements are looked up by tag and id: the headings of the page shown
 // have ids too ("# Attachments"), and come first in the document.
 
@@ -100,7 +112,7 @@ Fluence.editor.saveAndContinue = function(form) {
 		headers: Fluence.postHeaders(),
 		body: new URLSearchParams({ "body": sent.body, "summary": sent.summary, "continue": "1" })
 	})
-		.then(function(response) { return response.json(); })
+		.then(Fluence.result)
 		.then(function(result) {
 			if (result.success) {
 				// What was typed in the meantime is not saved yet.
@@ -243,7 +255,7 @@ Fluence.deleteAttachment = function(button, name) {
 		headers: Fluence.postHeaders(),
 		body: new URLSearchParams({ "delete": "Delete", "media-name": name })
 	})
-		.then(function(response) { return response.json(); })
+		.then(Fluence.result)
 		.then(function(result) {
 			if (result.success) {
 				row.remove();
@@ -270,7 +282,7 @@ Fluence.upload = function(form) {
 		data.append("pagename", form.dataset.pagename);
 		data.append("file", file, file.name);
 		fetch(form.action, { method: "POST", headers: Fluence.postHeaders(), body: data })
-			.then(function(response) { return response.json(); })
+			.then(Fluence.result)
 			.then(function(result) {
 				if (result.success)
 					Fluence.attachmentRow(result.name, result.url);
